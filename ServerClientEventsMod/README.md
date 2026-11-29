@@ -273,6 +273,17 @@ PlayerEventAPI.InterceptCommand((cmd, args, os) =>
 
 多个拦截器按注册顺序链式执行，首个非 `PassThrough` 的结果决定最终行为。
 
+## 其它快捷入口
+
+```csharp
+PlayerEventAPI.OnActionTriggered += ...;   // 动作触发
+PlayerEventAPI.OnSaveGame += (OS os) => { };   // Pathfinder 的 SaveEvent：此时存档文件还没写完
+```
+
+## 在 HNC 里
+
+检测到不等于同步。HNC 里真正在各机器之间生效的只有**文件**事件；登录、连接、断开、任务（服务端还有邮件、函数、命令）会发出，但收到的一方不处理。端口、代理、防火墙由共享节点同步，flag、阵营、动作各有自己的机制，见 [README.md](../README.md) 的"运行时同步"。
+
 ## 通用事件入口
 
 对于快捷入口未覆盖的事件：
@@ -317,34 +328,9 @@ EventTestHelper.StartLogging();
 ## 文件结构
 
 ```
-Events/
-├── EventDetectorManager.cs          — 唯一 HarmonyPostfix + 静态构造自举
-├── FrameDetectAttribute.cs          — 标记检测器方法
-├── EventAutoSubscribeAttribute.cs   — 标记事件类
-├── GlobalEventBus.cs                — 自动扫描 + 绑定 PlayerEventAPI
-├── GlobalInterceptors.cs            — 4 个拦截器入口定义 + HarmonyPrefix
-├── PlayerEventAPI.cs                — 唯一公共入口
-├── GlobalReplaceDict.cs             — #KEY# → 值 字典
-├── EventTestHelper.cs               — 调试日志辅助
-│
-├── ConnectToComp.cs                 — 连接事件
-├── OnPlayerDisconnectFromComputer.cs— 断连事件
-├── PlayerLoginComp.cs               — 登录事件
-├── PlayerPortEvent.cs               — 端口事件
-├── PlayerProxyEvent.cs              — 代理事件
-├── PlayerFirewallEvent.cs           — 防火墙事件
-├── PlayerNodeVisibilityEvent.cs     — 节点可见性事件
-├── PlayerNodeIPChangedEvent.cs      — 节点 IP 变更事件
-├── PlayerFileSystemEvent.cs         — 文件系统事件
-├── PlayerMissionEvent.cs            — 任务事件
-├── PlayerActionTriggeredEvent.cs    — 动作触发事件
-├── PlayerFunctionEvent.cs           — 函数调用事件
-├── PlayerFactionEvent.cs            — Faction 事件
-├── PlayerFlagEvent.cs               — Flag 事件
-├── PlayerMailEvent.cs               — 邮件事件
-├── PlayerModuleEvent.cs             — 模块事件
-├── PlayerCommandEvent.cs            — 命令检测事件
-└── NetMapDetector.cs                — 内部节点遍历合并
+Core/       检测器、事件总线、拦截器、公共入口（PlayerEventAPI）、替换字典、补丁去重
+Events/     各事件的定义与检测（连接、登录、端口、文件、任务、动作、Faction、Flag、邮件、命令……）
+Replacer/   运行时文本替换
 ```
 
 ## 依赖
@@ -359,7 +345,7 @@ Events/
 dotnet build -c Debug
 ```
 
-或使用 Visual Studio 打开 `ServerClientEventsMod.sln`。
+或随整个项目用 `build.bat` 编译（单 dll 模式下会编进两个插件）。
 
 ## 相关文档
 

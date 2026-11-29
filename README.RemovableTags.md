@@ -53,8 +53,7 @@
   动作在每个客户端都会执行，要只作用于某些玩家，请用 `players` / `group` 属性（Scope 会门控它）。
 - 读不出标签的条目（解密失败、XML 格式错误）原样保留，不会被误删。
 - `RemoveableTag` 与任务进度标记（`os.Flags`，`HasFlags` / `AddFlags` 用的）**不是同一个东西**。
-- 如果 Pathfinder 自己的 `GetSaveString` 内部又调了 `GetSaveElement`，属性可能写出两遍；字符串版本里已经做了"已有则不再加"的保护。
-  Scope 的 `players` / `group` 写回没有这个保护，如果出现重复属性，是同一个原因。
+- Pathfinder 的 `GetSaveString` 内部走 `GetSaveElement`，属性会被写两遍，所以字符串版本里做了"已有则不再加"的保护；Scope 的 `players` / `group` 同样有（`Shared/Scope/ScopeXml.cs`）。
 
 ## 相关文档
 

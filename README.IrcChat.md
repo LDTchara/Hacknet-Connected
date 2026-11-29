@@ -53,7 +53,7 @@ sendto <消息>
 | 解析 / 补全（纯逻辑，有单元测试） | `HNC.Chat.Core/Chat.cs` | `MessageParser`、`Completer`、`Attachments` |
 | 游戏适配 | `Shared/IrcChat/GameWorld.cs` | 把节点、账户、用户名提供给解析器 |
 | 发送 | `Shared/IrcChat/IrcSender.cs` | 写进 IRC 日志；发送期间临时去掉 `LogAdded`，自己发的消息不再弹"新消息"提示 |
-| 输入栏 | `Shared/IrcChat/IrcInputBar.cs` | Harmony 补丁 `IRCSystem.Draw`：Prefix 把记录区缩短一行，Postfix 在腾出的位置画输入栏 |
+| 输入栏 | `Shared/IrcChat/IrcInputBar.cs` | Harmony 补丁 `IRCSystem.Draw`：Prefix 按输入框行数缩短记录区，Postfix 在腾出的位置画输入栏 |
 | 命令 | `Shared/IrcChat/IrcChatFeature.cs` | 注册 `sendto` |
 
 - `Shared/IrcChat` 是**共享源码**，ClientPlugin 和 ServerPlugin 各编译一份（用 `<Compile Include=... LinkBase>`），所以客户端玩家和服务端主机玩家都有这个功能。
@@ -65,14 +65,14 @@ sendto <消息>
 ## 已知限制 / 没做的
 
 - **提及提示**：有人 `@你的名字` 或 `@everyone` 时，地图上那个 IRC / DHS 节点闪白并放出一圈外扩的环（和原版 LINK 按钮发现节点的效果相同），n 条消息放 n 次，每 0.4 秒一圈，每个节点最多排队 20 圈。自己发的、附件、公告不算；没发现的节点不放；进入游戏后前 10 秒同步补上的旧消息不算。原版的提醒图标没有改动。实现在 `Shared/IrcChat/MentionRings.cs`。
-- 自己发的消息不弹提示；别的玩家收到的是同步过来的日志，同样不会触发"新消息"提示（同步写入不走 `LogAdded`）。
+- 自己发的消息不弹提示；别的玩家收到的是同步过来的日志，不会触发原版的"新消息"提示（同步写入不走 `LogAdded`），只有上面的提及提示。
 - 候选里的用户名只来自频道的用户配置（`HighlightKeywords`），不包括只发过言但没配置的人。
 - 手动账户密码在你自己的终端里会明文显示（因为是你输入的），只是不会进入聊天正文。
-- 输入栏用 `TextBox.doTextBox`，**中文输入法能否在里面输入未验证**。
+- 输入栏是自己实现的（不用原版的 `TextBox.doTextBox`，它只能单行、只收 ASCII）。**中文输入法没有在游戏里验证过**。
 
 ## @ 提及的红色高亮
 
-提到**你自己**（`@你的账户名`）或 `@everyone` 的那一行会画红色底，和原版公告（`!ANNOUNCEMENT!`）用的是**同一个**红色（`Color.Red * 0.22`，同样的位置和大小）——
+提到**你自己**（`@你的游戏内名字`）或 `@everyone` 的那一行会画红色底，和原版公告（`!ANNOUNCEMENT!`）用的是**同一个**红色（`Color.Red * 0.22`，同样的位置和大小）——
 原版聊天里唯一的红色高亮就是公告那一种，所以沿用它。
 - `@Bob` 不会误中 `@Bobby`；邮箱里的 `a@Bob` 不算；中文名（`@张三你好`）后面直接接文字也能识别。忽略大小写。
 - 高亮是按**自动换行之后的每一"行"**画的：一条跨多行的消息，只有包含 `@` 的那一行是红的。
@@ -189,7 +189,9 @@ bool muted = ChatBus.IsMuted("dhsNode", "alice");
 
 条件 / 目标最多每 0.5 秒重新计算一次（读聊天记录不便宜，而它们每帧都会被检查）。
 
-## 打包成一个 dll（测试用）
+## 打包成一个 dll
+
+`build.bat` 默认就是这种模式。
 
 ```bash
 dotnet build ServerPlugin/ServerPlugin.csproj -p:SingleDll=true

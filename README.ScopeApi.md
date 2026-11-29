@@ -24,6 +24,8 @@ HNC 的剧情对象（Action、Condition、Goal、任务函数）可以写 `play
 
 ## 引用
 
+> HNC 要用 **`build.bat normal`** 构建。默认的单 dll 模式下这套 API 不起作用，见文末"注意"。
+
 和 HNC.Sync 一样，只引用 **`HNC.Sync.Abstractions.dll`**，并且不要打包进你的 mod（引用方法、软依赖写法见 [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) 第 2 节）。命名空间是 `HNC.Scope`。
 
 单机 / 没装 HNC 时 `HncScope.Runtime` 为 null：
@@ -138,7 +140,7 @@ CommandManager.RegisterCommand("overclock", (os, args) =>
 
 - **Scope 只决定"本机执不执行"，不负责同步结果。** 一个只有 p1 执行的动作改了共享节点，其他人要靠 HNC 的节点同步或 HNC.Sync 才能看到。见 [README.NodeSync.md](README.NodeSync.md) 和 [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md)。
 - **身份会变**：角色在开局时确定，组队位置在 `team` 提交后才有、解散后消失。不要在加载时把 `Allows` 的结果缓存下来，用的时候再问。
-- **单 dll 合并构建（`-p:SingleDll=true`）**：`HncScope` 会编进插件里，第三方 mod 引用的独立 dll 绑不到它（和 HNC.Sync 是同一个限制）。
+- **必须用普通构建**：`build.bat` 默认是单 dll 模式，`HncScope` 会编进插件里，第三方 mod 引用的独立 dll 绑不到它（`HncScope.Runtime` 一直是 null，`Allows` 永远为 true，不会报错）。要用 `build.bat normal`。HNC.Sync 和 ChatBus 同理。
 
 ## 代码位置
 

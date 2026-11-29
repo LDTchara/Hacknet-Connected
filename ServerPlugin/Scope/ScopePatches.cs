@@ -150,15 +150,8 @@ public static class ScopePatches
     public static void GetSaveStringPostfix(SerializableAction __instance, ref string __result)
     {
         var scope = ScopeManager.GetScope(__instance);
-        if (scope == null || scope.IsPublic) return;
-
-        // 在 <TagName ... 后面插入 players="X" group="Y"
-        int insertPos = __result.IndexOf(' ') + 1;
-        if (insertPos > 0)
-        {
-            __result = __result.Insert(insertPos,
-                $"players=\"{scope.Players}\" group=\"{scope.Group}\" ");
-        }
+        if (scope == null || scope.IsPublic || __result == null) return;
+        __result = HNC.Scope.ScopeXml.Insert(__result, scope.Players, scope.Group);
     }
 
     /// <summary>原版 Condition 存档写回 players/group（P0-3）</summary>
@@ -168,10 +161,7 @@ public static class ScopePatches
     {
         var scope = ScopeManager.GetScope(__instance);
         if (scope == null || scope.IsPublic || __result == null) return;
-        int insertPos = __result.IndexOf(' ') + 1;
-        if (insertPos > 0)
-            __result = __result.Insert(insertPos,
-                $"players=\"{scope.Players}\" group=\"{scope.Group}\" ");
+        __result = HNC.Scope.ScopeXml.Insert(__result, scope.Players, scope.Group);
     }
 
     /// <summary>PF Condition 存档写回 players/group（P0-2）</summary>

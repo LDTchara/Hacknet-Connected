@@ -3,6 +3,7 @@
 [Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
 
 > 状态：**M0 已编译并通过 55 个单元测试**；**M2 原版 Daemon 适配器已编译，文件夹同步核心有单元测试（66 个通过）**；**M1 传输层已接入 ClientPlugin / ServerPlugin / 终端（编译通过，未在游戏里验证）**。
+> **本页是设计过程记录，不是当前说明**：正文保留 2026-11-23 当时的写法，明显过时的几处已改或标注，其余以代码为准。
 > 面向 mod 作者的使用说明见 `GUIDE.SyncForModAuthors.md`。
 > 目标是先定中间层，再把原版 Daemon 作为第一个内置适配器接入。
 > 日期：2026-11-23
@@ -230,8 +231,7 @@ Apply(remote data):
 **限制**
 - **未运行验证**：编译通过，没有在游戏里跑过。
 - **Player 范围未打通**：服务端对单个对象只有一份字段值，没有“每玩家一份”的存储；目前 Player 范围的 DELTA/PROPOSE 都被忽略，仅 FULL 快照会发出。需要在第二期决定存储方式。
-- 没有 transport 实现、终端路由、`Tick` 调用点，也没有任何适配器。
-- 无单元测试。
+- 写 M0 时还没有传输、路由、适配器和测试；之后都补上了，见 11.6、11.7。
 
 ## 11.6 M2 实现记录：原版 Daemon 适配（2026-11-23）
 
@@ -244,16 +244,16 @@ Apply(remote data):
   这些 Daemon 在 `loadInit()` 里把子 `Folder` / `FileEntry` 缓存成字段，所以同步必须"原地改对象"。
 
 **实际做法**：把"文件夹树"作为同步对象。
-- `HNC.Sync.Core/Targets/FolderSync.cs`：`IFolderModel`（树的抽象）+ `FolderSyncTarget`（基线差异、文件/文件夹粒度增量、全量合并、文件顺序）。**不依赖游戏**，在 `HNC.Sync.Tests/FolderSyncTests.cs` 里用内存树测试。
+- `HNC.Sync.Core/Targets/FolderSync.cs`：`IFolderModel`（树的抽象）+ `FolderSyncTarget`（基线差异、文件/文件夹粒度增量、全量合并、文件顺序）。**不依赖游戏**，在 `HNC.Sync.Tests/FolderSyncTests.cs`（不在本仓库）里用内存树测试。
 - `HNC.Sync.Adapters`：`HacknetFolderModel`（把 `Folder`/`FileEntry` 适配成 `IFolderModel`，所有修改原地进行）、`DaemonAdapter`、`DaemonSync`（`AddHandler` / `Install` / `RegisterAll`）。
 - 已适配：`MailServer`、`MessageBoardDaemon`、`IRCDaemon`（排除 `runtime`）、`UploadServerDaemon`。
-- 有意排除：`MissionListingServer` / `MissionHubServer` / `DLCHubServer`（持有活的 `ActiveMission` 列表，需与任务 / Scope 一起设计）。
+- 有意排除：`MissionListingServer` / `MissionHubServer` / `DLCHubServer` 的任务部分（持有活的 `ActiveMission` 列表，需与任务 / Scope 一起设计）。DHS 的聊天记录后来已适配。
 
 **与 §10 的其他差异**
 - 没有给 `MailServer` 单独写 `DELTA` 钩子：文件级增量已经足够，`MailServerAddMailPatch`（修复 NRE 的补丁）保持原样，不迁移。
 - Scope 默认一律 `World`；"玩家电脑上的 Daemon 用 Player 范围"依赖 Player 范围打通，推迟。
 
-**未验证**：适配器项目依赖游戏程序集，当前环境无法编译；`searchForFolder`、`FileEntry.size` 等成员名按源码核对过，仍需编译确认。
+**未验证**：已编译通过，没有在游戏里跑过；`searchForFolder`、`FileEntry.size` 等成员名按源码核对过，仍需编译确认。
 
 ## 11.7 M1 实现记录：传输层（2026-11-23）
 
@@ -265,7 +265,7 @@ Apply(remote data):
 客户端引擎 ◀──LiteNetLib── 终端.RouteSync ◀──Pipe: SYNC:...（SendToConsole）──────┘
 ```
 
-- **终端**（`HacknetServerTerminal`）：`NetworkManager.RouteSync` 按头部 `{playerId|*}` 定向/广播；客户端发来的 `SYNC:` 只转给游戏进程（带发送者 id），不广播给其他客户端；HELLO 握手后发 `SYNC_JOIN:{playerId}`；`Log` 对超过 300 字符的消息截断（存档分块、全量快照）。
+- **终端**（`HacknetServerTerminal`）：`NetworkManager.RouteSync` 按头部 `{playerId|*}` 定向/广播；客户端发来的 `SYNC:` 只转给游戏进程（带发送者 id），不广播给其他客户端；玩家加入大厅后发 `SYNC_JOIN:{playerId}`；`Log` 对超过 300 字符的消息截断（存档分块、全量快照）。
 - **ServerPlugin**：`ServerSync`（传输 + 引擎 + Tick + 扫描 Daemon）。`SYNC_FROM:` / `SYNC_JOIN:` 在 `ServerManager.ProcessPendingMessages` 里**先于**按 `:` 拆分处理。发送必须用 `SendToConsole`，不能用 `SendEvent`（后者对同类消息 2 秒内折叠，会吞掉连续的同步消息）。
 - **ClientPlugin**：`ClientSync`（传输 + 引擎 + Tick + 扫描）。引擎在 `Load` 时创建；`EventReceiver` 对 `SYNC:` 先分发再打印。
 - **程序集部署**：`HNC.Sync.*` 在两个插件里用 `Costura ExcludeAssemblies` 排除，保持为独立 dll，保证 `HncSync.Runtime`（静态）只有一份。**这是对 Costura 属性名和 BepInEx 依赖解析的假设，需要实测。**
@@ -284,7 +284,9 @@ Apply(remote data):
 4. **M3 版本与重连**：key 版本号、`PROPOSE/REJECT`、增量重连。
 5. **M4 其余适配器**：Module 数据字段、Computer 字段、Faction。
 
-## 13. 待你拍板的决定
+## 13. 当时待定的决定（已定）
+
+> 1 用 `HNC.Sync.*`；2 用 `PROPOSE`；3 文本 + base64；4 路由用 `playerId`；5 存档序列化不可行，改为同步文件夹树（见 11.6）。下面是当时的原文。
 
 1. **程序集归属**：新建 `HNC.Sync.*`（推荐，边界干净，且 Client/Server 共用一份），还是并入 `ServerClientEventsMod`？
 2. **客户端写入权限（第一期）**：只读 + `PROPOSE`（推荐），还是允许客户端直接覆盖服务端状态？

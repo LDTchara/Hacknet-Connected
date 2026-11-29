@@ -24,4 +24,4 @@
   - [SeedSyncGlobal](../SeedSyncGlobal/README.md)
   - [ServerClientEventsMod](../ServerClientEventsMod/README.md)
   - [可移除标签研究](../RESEARCH.RemovableConditionalActions.md)
-  - [Scope 待办](../TODO.ScopeAdaptation.md)
+  - [适配状态与缺口](../TODO.ScopeAdaptation.md)

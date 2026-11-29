@@ -804,8 +804,7 @@ internal static class EventReceiver
         var server = ClientPluginMain.SelectedServer;
         var account = ClientPluginMain.SelectedAccount;
         if (server == null || account == null) return null;
-        string storageDir = Path.Combine(
-            ClientPluginMain.EnvPath, "OnlineSaves", "Client", server.HostName);
+        string storageDir = Path.Combine(OnlineSaves.Dir, "Client", server.HostName);
         return storageDir;
     }
 

@@ -50,6 +50,8 @@
 
 ## 已知限制
 - **只同步增删**：flag 的顺序不保证一致；没有同步的历史顺序。
+- **`CustomSeq_` 开头的 flag 不同步**：自定义 Sequencer 的状态只属于本机，见 [README.Sequencer.md](README.Sequencer.md)。
+- **断开期间**本机增删的 flag 不会补报。
 
 ## 相关文档
 

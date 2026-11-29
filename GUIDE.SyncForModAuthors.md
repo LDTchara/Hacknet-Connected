@@ -2,8 +2,9 @@
 
 [Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
 
-> 状态（2026-11-23）：API 与核心引擎已写好并有单元测试（`HNC.Sync.Tests`，66 个通过）；
-> 联机传输层（M1）**已接入 ClientPlugin / ServerPlugin / 终端，但还没有在游戏里验证**。
+> 状态：API 与核心引擎已写好，单元测试 66 个通过（测试项目不在本仓库）；
+> 联机传输层**已接入 ClientPlugin / ServerPlugin / 终端，编译通过，还没有在游戏里验证**。
+> **HNC 要用 `build.bat normal` 构建**：默认的单 dll 模式把 `HNC.Sync.*` 编进了插件，第三方 mod 绑不到。
 > 凡是"尚未实现"或"未验证"的地方都会明确标出。
 
 ## 1. 它解决什么问题
@@ -237,7 +238,7 @@ HncSync.RegisterSerializer(new ColorSerializer());   // 后注册的优先，可
 
 **和现有 `EVENT:FILE` 文件事件的关系**：玩家操作产生的文件变化目前已经通过 `EVENT:FILE` 同步。
 适配器接入后，同一次改动可能被两条路径各同步一次。结果是幂等的（最终一致），但会有重复流量；
-去重留到 M1 联调时处理。
+目前没有去重。
 
 ### 给你的"文件夹型" Daemon 接入（不用写适配器）
 
@@ -262,7 +263,7 @@ DaemonSync.AddHandler(typeof(MyFolderDaemon), d => "MyDaemonData", "cache");  //
 | 驱动 | 两端的 `Game1.Update` 补丁 | 每 ~100ms `Tick()`；每 ~3s 扫描一次世界，把原版 Daemon 注册进来 |
 | 客户端 → 服务端 | `ClientNetworkManager.Send` → 终端 → Pipe（`SYNC_FROM:{playerId}:{原消息}`）→ `ServerSync` | 只转给服务端游戏，**不广播给其他客户端** |
 | 服务端 → 客户端 | `ServerManager.SendToConsole` → 终端 `RouteSync` | 按消息头里的 playerId 单发，`*` 广播。注意不走 `SendEvent`（它会把 2 秒内同类消息折叠掉） |
-| 玩家连入 | 终端 HELLO 握手后发 `SYNC_JOIN:{playerId}` → 服务端 `OnPlayerConnected` | 服务端发 HELLO + 全部已注册对象的全量快照 |
+| 玩家连入 | 玩家加入大厅后（管道重连后对每个在线玩家再发一次）终端发 `SYNC_JOIN:{playerId}` → 服务端 `OnPlayerConnected` | 服务端发 HELLO + 全部已注册对象的全量快照 |
 
 关键设计点：客户端引擎在世界加载**之前**就存在。服务端在客户端世界没加载完时发来的全量/增量，会被引擎按 key 暂存（每个 key 最多 64 条），
 等对应对象注册（`Register`）时按顺序重放。所以 mod 不需要关心"连接早于加载"的时序。

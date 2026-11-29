@@ -10,9 +10,8 @@
 
 扩展作者可以在扩展里给不同玩家分配角色、分开任务线（谁执行哪个动作 / 条件）、设计中途加入用的阶段预设。
 
-> **状态（2026-11）**：编译通过；**玩家邮件**在游戏里测过两个方向，可用。
-> 其余功能（准备大厅、全员暂停、阶段预设、Scope 门控、HNC.Sync 同步、IRC 发言、可移除标签）**都还没在游戏里实测**。
-> 各专题文档里都写明了哪些已验证、哪些没有。
+> **状态（2026-11）**：编译通过；`sendmail` 命令在游戏里测过两个方向，可用。
+> **其余功能都还没在游戏里实测**。完整清单见 [适配状态与缺口](TODO.ScopeAdaptation.md)。
 
 ## 使用范围、免责声明与问题反馈
 
@@ -39,10 +38,15 @@ HNC 仅支持可信局域网内的联机。请自行判断联机对象、扩展�
 | 准备大厅 | 玩家 | 开局前等人、准备、移出、满员拒绝、聊天；服务端先进游戏，再放客户端进来 |
 | 全员暂停 | 自动 / 主机 | 任何人掉线全员暂停，重连后原地继续；主机可手动暂停 / 强制继续 |
 | 阶段预设 | 扩展作者 | 中途加入的玩家按自己的角色选一个阶段预设，等该阶段开始后进入 |
-| 玩家邮件 | 玩家 | `sendmail` 给在线玩家（包括主机）发 jmail |
-| IRC / DHS 发言 | 玩家 | IRC、DHS 界面里的输入栏和 `sendto` 命令，支持 @ 提及、附带节点和账户 |
+| 阵营 rank | 自动 | 所有人共用一个 rank，公共剧情的加分全队只算一次 |
+| Sequencer | 扩展作者 | 按玩家配置、多人一起启动、多个 Sequencer，启动前拍快照，出意外可以回档 |
+| 扩展文件校验 | 自动 | 加入前比对扩展文件，不一致就列出差异并拒绝加入 |
+| 存档保护 | 自动 | 存档带版本戳，登录时谁新用谁，旧的上传会被拒收 |
+| 玩家邮件 | 玩家 | 登录任何邮件服务器的账户写信（补全收件人、附带节点），或用 `sendmail` 命令 |
+| IRC / DHS 发言 | 玩家 | IRC、DHS 界面里的输入栏和 `sendto` 命令，支持 @ 提及、附带节点和账户；被 @ 时节点放出外扩的环 |
 | 可移除标签 | 扩展作者 | `RemoveableTag` + `<RemoveConditionsOrActions>`，卸载挂着的条件集和延时动作 |
 | HNC.Sync | 其他 mod 作者 | 给自定义 Daemon / Module 等声明"要同步的字段"，不用自己写网络代码 |
+| HncScope | 其他 mod 作者 | 让自定义对象也按 `players` / `group` 分流 |
 
 ---
 
@@ -55,9 +59,12 @@ HNC 仅支持可信局域网内的联机。请自行判断联机对象、扩展�
 - 用 `build.bat` 编译（Windows，需要 .NET SDK）：
 
 ```bat
-build.bat            :: 默认：每个插件合并成一个 dll（推荐部署用）
+build.bat            :: 默认：每个插件合并成一个 dll
 build.bat normal     :: 普通的多 dll 构建
 ```
+
+- 扩展里有**用到 HNC.Sync、HncScope 或 ChatBus 的第三方 mod** 时，必须用 `build.bat normal`：默认的单 dll 模式把这些类型编进了插件，第三方 mod 绑不到。
+- 服务端和客户端要用**同一种**构建模式，否则 Plugins 里的 dll 不一样，扩展文件校验会拒绝加入。
 
 编译后，`Output\Server` 和 `Output\Client` 下就是要部署的文件，目录结构和游戏里一样：
 
@@ -78,8 +85,8 @@ Output\Client\BepInEx\plugins\  → 客户端游戏的 BepInEx\plugins\   （See
 
 | 文件 | 放在 | 内容 |
 |---|---|---|
-| `Players-Ser.xml`（或 `Players.xml`） | 服务端的扩展根目录 | 角色和占位符定义；`<PlayersCount num="N">` = **客户端**名额 |
-| `Players-Cli.xml` | 客户端的扩展根目录 | 同上（客户端用） |
+| `Players-Ser.xml`（或 `Players.xml`） | 服务端的扩展根目录 | `<PlayersCount num="N">` = **客户端**名额；大厅里可选的角色列表 |
+| `Players-Cli.xml` | **服务端和所有客户端**的扩展根目录 | 角色占位符、玩家节点、组队任务的位置。服务端主机也读这一份，缺了主机的占位符就不替换 |
 | `.ign`（可选） | 服务端的扩展根目录 | 客户端加入时会比对扩展文件，不一致就拒绝加入。这里写不参与比对的路径，见 README.Lobby.md"扩展文件一致性检查" |
 | `Config.tmp` | 每台机器的扩展根目录 | **通过准备大厅联机时主线角色在大厅里选，不用手写**。文件仍用于：主机不选角色时的默认角色（如 `p0`）、`@P` 支线预设、单机测试。格式见下文 |
 
@@ -104,11 +111,12 @@ Output\Client\BepInEx\plugins\  → 客户端游戏的 BepInEx\plugins\   （See
 4. 点账户的 **Login**，进入准备大厅，点 **Ready** 等待开局。开局后会自动进入游戏。
 5. 游戏开始后才加入的人：大厅里直接点 **Start Game**。如果扩展提供了阶段预设，也可以选一个阶段进入。
 
-客户端的服务器列表和账户保存在游戏目录下的 `OnlineSaves\ClientProfiles.ini`。
+客户端的服务器列表、账户和存档版本戳保存在游戏程序目录下的 `OnlineSaves\`。以前按工作目录保存；从别的工作目录启动过的话，第一次启动时会把那里的数据复制过来（旧目录保留）。
 
 ### 常见问题
 - **一直停在 "Connecting to the lobby"**：终端没开或者是旧版本，或者端口填错 / 不通（终端 `status` 可以看到实际监听的端口）。
 - **"The server has not opened the lobby yet"**：终端还没 `start`，开放后会自动加入。
+- **"Your extension files do not match the server's"**：界面会列出不同的文件。确实不用一致的，写进服务端扩展根目录的 `.ign`，然后服务端重新开放大厅（重开终端并 `start`）。
 - **同一台电脑上同时跑服务端和客户端测试**：两个游戏共用同一个存档目录（`我的文档\My Games\HacknetPathfinder\Accounts\…`），存档可能互相覆盖。存档或世界看起来不对时，先怀疑这一点。
 
 ---
@@ -152,8 +160,8 @@ p1                ← 第一行：本机玩家的角色
 ```
 
 - 联机时不用手写 `Config.tmp`：玩家在准备大厅里选主线角色，开局时自动生成上面这份内容，见 [README.Lobby.md](README.Lobby.md)。角色列表就是 `<Globle>` 里各组的 `name`。
-- 在节点、邮件、文件内容里写 `#P2NAME#`，加载时会变成"扮演 p2 的那个玩家的名字"。
-- `#P1_IP#` 在扮演 p1 的玩家那里会变成他自己电脑的 IP。
+- 在节点、邮件、文件内容里写 `#P2NAME#`，加载时会变成扮演 p2 的那个玩家**在游戏内显示的名字**，所有人都替换。
+- `#P1_IP#` 变成扮演 p1 的玩家的电脑 IP，所有人都替换（要给 p1 配置 `PlayerNodes` 或 `PlayersCompConfig`）。
 - `PlayerNodes` 指定的电脑会成为对应角色玩家的"我的电脑"，各端的 IP 和位置一致。
 - 例子：[`Examples/Nodes/ChatHub.xml`](Examples/Nodes/ChatHub.xml)，一个所有玩家都在里面的 IRC + DHS 节点。
 
@@ -209,12 +217,12 @@ p1                ← 第一行：本机玩家的角色
 - **玩家节点**：IP 和位置由"主种子 + 节点 id"派生，不依赖随机数流。
 
 ### 运行时同步
-- **玩家操作事件**：ServerClientEventsMod 的检测器（文件、任务、连接…）产生 `EVENT:…`，经终端广播；EventReceiver 应用到本地。应用时用 `Suppress` 标记防止事件被再次转发形成回环。动作不再复制（每人本机跑同一套剧情，复制会让公开动作执行多次）。
+- **玩家操作事件**：ServerClientEventsMod 的检测器产生 `EVENT:…`，经终端广播。**目前只有文件事件会被应用**，登录、连接、任务等事件会发出，但收到后不处理。应用时用 `Suppress` 标记防止事件被再次转发形成回环。动作不再复制（每人本机跑同一套剧情，复制会让公开动作执行多次）。
 - **阵营 rank**：所有人共用一个值，增量经终端累加后广播，见 [README.Factions.md](README.Factions.md)。
 - **全局 flag**：按 flag 是在哪里增删的决定范围（剧情 → 所有人；带 Scope → 本人；引擎 → 本机），终端保存全局集合并转发，见 [README.Flags.md](README.Flags.md)。
 - **节点破解进度**：端口 / 代理 / 防火墙不走 `EVENT`。默认不同步；共享节点由服务端权威同步（`NODE_RPT` 上报、`NODE_STATE` 广播），见 [README.NodeSync.md](README.NodeSync.md)。
 - **状态同步**（HNC.Sync，`SYNC:…`）：引擎检测已注册对象的字段变化，发增量或全量。原版 Daemon（邮件服务器、留言板、IRC、上传服务器）按文件夹树同步。玩家加入时（`SYNC_JOIN`）服务端发全量。
-- **存档**：终端按玩家名保存存档。客户端每次存档时自动上传（30 秒冷却）。加入大厅时，终端告诉客户端有没有它的存档（`HAS_SAVE` + 分块传输，或 `NO_SAVE`）。
+- **存档**：终端按服务器、按玩家保存存档，带版本戳。客户端每次存档写完后上传（至少间隔 10 秒，冷却期内的延后补传）；服务端存档时也会通知所有客户端存一次（间隔 30 秒）。加入大厅时，终端告诉客户端有没有它的存档（`HAS_SAVE:{版本}:{哈希}` + 分块传输，或 `NO_SAVE`），客户端比较新旧，见 [README.Lobby.md](README.Lobby.md)。
 
 ### 准备大厅
 `start` 只开放大厅，不开局。客户端连接（`HELLO`）时只做临时登记并请求种子。点 Login 加入大厅（`LOBBY_JOIN`）时，终端才用真实账户名确定 PlayerId、处理存档、加入玩家列表。
@@ -239,15 +247,19 @@ p1                ← 第一行：本机玩家的角色
 |---|---|---|
 | `HELLO` / `WELCOME` / `PLAYER_DATA` / `PLAYER_LIST` | 客户端 ↔ 终端 | 连接与身份 |
 | `WORLD_SEED` / `REQUEST_SEED` / `GET_WORLD_SEED` | 三方 | 世界种子 |
-| `EVENT:…` | 三方 | 玩家操作事件 |
+| `EVENT:…` | 三方 | 玩家操作事件（只有 `FILE` 会被应用） |
 | `SYNC:…` / `SYNC_FROM` / `SYNC_JOIN` | 三方 | HNC.Sync 状态同步 |
 | `HAS_SAVE` / `NO_SAVE` / `S_FILE…` / `SAVE_DATA_CHUNK…` / `SAVE_REQUIRED` | 客户端 ↔ 终端 | 存档下发 / 上传 |
-| `LOBBY_…` | 三方 | 准备大厅、聊天 |
+| `LOBBY_…` | 三方 | 准备大厅、选角色、聊天、开局失败、退回大厅 |
+| `HOST_STATE` | 服务端 → 终端 | 管道连上后报告自己的状态，决定原地继续还是回大厅 |
+| `EXT_…` | 三方 | 扩展文件校验 |
 | `PING` / `PONG` / `HNC_PAUSE…` | 三方 | 心跳与全员暂停 |
 | `HNC_PHASES` | 服务端 → 终端 → 客户端 | 阶段进度 |
-| `TEAM_…` | 客户端 ↔ 终端 | 组队任务：锁定、team 命令、开始 |
+| `TEAM_…` | 三方 | 组队任务：锁定、team 命令、开始 |
 | `NODE_…` | 三方 | 共享节点的上报 / 权威状态、`share` 分享 |
 | `FLAG_SET` / `FLAG_ALL` | 三方 | 全局 flag 的增删与补发 |
+| `FACTION_…` | 三方 | 阵营 rank 的增量、总值与补发 |
+| `SEQ_…` | 三方 | Sequencer 的等待、启动、效果广播、快照与回档 |
 | `MAIL…` / `PLAYERS` | 三方 | 玩家邮件 |
 | `LAUNCH_SERVER` / `CREATE_ACCOUNT` / `GET_PLAYERS_COUNT` / `SYNC_FILES` … | 终端 → 服务端 | 终端命令 |
 
@@ -255,13 +267,13 @@ p1                ← 第一行：本机玩家的角色
 | 项目 | 内容 |
 |---|---|
 | `ServerPlugin/` | 服务端游戏插件：`Network/`（管道、事件转发、同步）、`Lobby/`（大厅界面、暂停）、`Phases/`、`Scope/`、`Seed/`、`Patches/`、`Mail/`… |
-| `ClientPlugin/` | 客户端游戏插件：`Network/`、`Lobby/`（大厅界面、掉线重连）、`Phases/`、`Gui/Listing/`（服务器 / 账户列表）、`Scope/`、`Missions/`、`Players/`、`Seed/`… |
-| `HacknetServerTerminal/` | 终端（net8）：`Network/`、`Lobby/`（LobbyManager、PauseManager）、`Commands/`、`Players/`、`Persistence/` |
+| `ClientPlugin/` | 客户端游戏插件：`Network/`、`Lobby/`（大厅界面、掉线重连）、`Phases/`、`Gui/Listing/`（服务器 / 账户列表）、`Scope/`、`Players/`、`Persistence/`（存档、数据目录）、`Mail/`、`Seed/`… |
+| `HacknetServerTerminal/` | 终端（net8）：`Network/`（连接、存档）、`Lobby/`（大厅、暂停、组队、flag、阵营、节点、Sequencer、扩展校验）、`Commands/`、`Players/`、`Persistence/` |
 | `ServerClientEventsMod/` | 玩家事件检测与事件总线（两个插件共用）、运行时替换 |
 | `SeedSyncGlobal/` | 全局种子插件 |
 | `HNC.Sync.*` | 同步层：`Abstractions`（给 mod 作者引用）、`Core`（引擎、协议）、`Adapters`（原版 Daemon） |
 | `HNC.Chat.Core/` | IRC / DHS 发言的纯逻辑 |
-| `Shared/` | 两个插件各编译一份的源码：`IrcChat/`、`RemovableTags/`、`Lobby/`、`Pause/`、`Phases/`（终端只编译其中的协议文件） |
+| `Shared/` | 两个插件各编译一份的源码：`Lobby/`、`Pause/`、`Phases/`、`Teams/`、`Flags/`、`Factions/`、`NodeSync/`、`Sequencer/`、`Scope/`、`Integrity/`、`Players/`、`Mail/`、`IrcChat/`、`RemovableTags/`（终端只编译其中的协议文件） |
 
 ### 构建细节
 - 插件是 net472。`build.bat` 默认用单 dll 模式（`-p:SingleDll=true`），把 ServerClientEventsMod、HNC.Sync.*、HNC.Chat.Core 的源码直接编进插件。
@@ -275,5 +287,4 @@ p1                ← 第一行：本机玩家的角色
 ### 已知问题（摘要）
 - 大部分功能未经游戏内实测，见上方"状态"。
 - 暂停时 `ActionDelayer` 的到期时间会顺延；只有 mod 在条件里直接比较 `DateTime.Now` 的写法顾不到（README.Lobby.md）。
-- **存档版本戳、阶段补位**：已写完，未实测。登录时比较本地和终端存档的新旧；存档落后时可以在大厅里选阶段预设进入（README.Lobby.md、README.Phases.md）。
-- Sequencer 效果广播、HackScript 逐条命令的 scope：已写完，未实测（README.ScopeSystem.md 1.2.1 / 1.2.2）。其余 Scope 缺口见 [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)。
+- 其余缺口、决定不做的项和待实测清单见 [适配状态与缺口](TODO.ScopeAdaptation.md)。

@@ -223,7 +223,8 @@ internal static class MailBus
     }
 
     /// <summary>
-    /// 原版用主题当邮件的文件名，而 HNC.Sync 按文件名认文件：同主题的两封会互相覆盖，斜杠会被当成路径。
+    /// 原版用主题当邮件的文件名，而 HNC.Sync 按文件名认文件：同主题的两封会互相覆盖，所以要唯一。
+    /// 斜杠也换掉（同步层会转义，但 cat / rm 等命令会把它当成路径）。
     /// </summary>
     private static string UniqueName(Folder folder, string name, FileEntry? self)
     {

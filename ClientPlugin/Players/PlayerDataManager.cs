@@ -19,7 +19,7 @@ internal static class PlayerDataManager
 
     static PlayerDataManager()
     {
-        StorageDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "OnlineSaves");
+        StorageDir = OnlineSaves.Dir;
         ConfigFile = Path.Combine(StorageDir, "PlayerData.xml");
     }
 

@@ -8,5 +8,5 @@
 - [阶段预设](../README.Phases.md) · 为中途加入的玩家准备起始状态
 - [Sequencer](../README.Sequencer.md) · 多人共同启动、多个实例和快照回档
 - [可移除标签](../README.RemovableTags.md) · 清理挂载的条件集与延时动作
-- [Scope API](../README.ScopeApi.md) · 让自定义对象使用 HNC 的范围判定
-- [HNC.Sync 接入指南](../GUIDE.SyncForModAuthors.md) · 为 Mod 对象注册和同步状态
+- [Scope API](../README.ScopeApi.md) · 让自定义对象使用 HNC 的范围判定（需要普通构建）
+- [HNC.Sync 接入指南](../GUIDE.SyncForModAuthors.md) · 为 Mod 对象注册和同步状态（需要普通构建）

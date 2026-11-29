@@ -11,4 +11,4 @@
 - [SeedSyncGlobal](../SeedSyncGlobal/README.md) · 全局随机种子插件
 - [ServerClientEventsMod](../ServerClientEventsMod/README.md) · 事件检测、订阅和接口
 - [可移除标签研究](../RESEARCH.RemovableConditionalActions.md) · 条件集和延时动作的实现依据
-- [Scope 待办](../TODO.ScopeAdaptation.md) · 多人适配的缺口和优先级
+- [适配状态与缺口](../TODO.ScopeAdaptation.md) · 已实现、还开着、决定不做的项

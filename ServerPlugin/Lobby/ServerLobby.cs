@@ -183,7 +183,7 @@ internal static class ServerLobby
     // ═══════════════════════════════════════════════ Sequencer 快照（主机存在本地）
 
     private static string HostSnapshotPath =>
-        Path.Combine(Environment.CurrentDirectory, "HNC_Snapshots",
+        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "HNC_Snapshots",
             string.Concat((ServerName.Length > 0 ? ServerName : "server").Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)) + ".xml");
 
     /// <summary>读主机当前存档（后台线程调用）</summary>

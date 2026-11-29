@@ -23,7 +23,7 @@ namespace ClientPlugin.Listing;
 /// </summary>
 public static class ClientProfileStorage
 {
-    public static string StorageDir => Path.Combine(ClientPluginMain.EnvPath, "OnlineSaves");
+    public static string StorageDir => OnlineSaves.Dir;
     public static string ProfilesFile => Path.Combine(StorageDir, "ClientProfiles.ini");
 
     /// <summary>所有已知服务器</summary>

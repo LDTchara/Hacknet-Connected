@@ -4,7 +4,7 @@
 
 ## 概述
 
-本版本引入了 **Scope（执行范围）系统**，允许在 Hacknet 的 Action、Condition、Mission、Goal 上标记 `players` 和 `group` 属性，实现**多玩家协作时各客户端只执行自己的那部分逻辑**。
+**Scope（执行范围）系统**允许在 Hacknet 的 Action、Condition、Mission、Goal 上标记 `players` 和 `group` 属性，实现**多玩家协作时各客户端只执行自己的那部分逻辑**。
 
 私有支线的角色由组队任务（`team`）分配，见 [README.Teams.md](README.Teams.md)。
 
@@ -17,9 +17,10 @@
 每个 Action/Condition/Mission 元素默认对所有玩家可见（PUBLIC）。通过添加 `players` 和 `group` 属性，可以限定其只对特定玩家执行。
 
 ```
-无属性 → 默认 PUBLIC，所有客户端都执行
-players="PUBLIC" → 显式全局，所有客户端执行
-players="1" group="mission1-private" → 仅被分配到该组的该角色的客户端执行
+无属性 → 默认 PUBLIC，所有人都执行
+players="PUBLIC" → 显式全局，所有人都执行
+players="p1" → 只有主线角色是 p1 的玩家执行（可以写多个："p1,p2"）
+players="1" group="mission1-private" → 只有在这个组队任务里分到 1 号位置的玩家执行
 ```
 
 ### 1.2 支持的 XML 元素
@@ -106,155 +107,95 @@ delete /home/secret.txt $#%#${players="p2"}
 - **在 Pathfinder 注册的自定义 Action / Condition / Goal**：直接在 XML 上写 `players` / `group`，HNC 会自动门控。
 - **其它对象**（Daemon、Exe、命令、自己解析的 XML 等）：用 `HNC.Scope.HncScope`，详见 [README.ScopeApi.md](README.ScopeApi.md)。
 
-### 1.3 核心架构
+### 1.3 怎么判断
+
+- **无 `group`**：`players` 和本机的主线角色（大厅里选的）比。
+- **有 `group`**：`players` 和本机在这个组队任务里的位置比。
+- **没写 `players`、空、`PUBLIC`**：所有人。只写 `group` 不写 `players` 也算公开。
+- 每台机器自己判断、自己过滤；服务端主机也是一名玩家，按它自己的角色和位置判断。
 
 ```
-客户端本地过滤（非服务端路由）:
-
-XML 文件（含 players/group 属性）
-  ↓
-ScopePatches 反序列化 Patch
-  → 读取 players/group 存入 ScopeManager
-  ↓
-游戏运行中 Trigger/Check 触发
-  ↓
-ScopeGatePrefix（Harmony Prefix，自动枚举所有具体类）
-  → 无 scope / PUBLIC → 放行
-  → PRIVATE → 检查当前客户端身份 → 匹配则放行，否则跳过
+XML（players / group）
+  → 反序列化时读出来，登记到 ScopeManager（ConditionalWeakTable 挂在对象上）
+  → Trigger / Check / isComplete 的前置补丁 ScopeGatePrefix
+      没登记 / PUBLIC → 放行；匹配本机 → 放行；否则跳过
+  → 存档时把 players / group 写回去
 ```
 
-### 1.4 存储结构
+### 1.4 覆盖的类
 
-```csharp
-ScopeManager
-├── Global: List<object>                             // PUBLIC 对象
-├── Private: Dictionary<string, List<object>>         // 玩家 → 私有对象列表
-└── _meta: ConditionalWeakTable<object, ScopeInfo>    // 对象 → ScopeInfo
-```
-
-### 1.5 覆盖的类
-
-| 体系 | 类型 | 数量 | 门控方式 |
-|------|------|:----:|----------|
-| 原版 Action | `SA* : SerializableAction` | 26 | Harmony TargetMethods 自动枚举 Trigger |
-| 原版 Condition | `SC* : SerializableCondition` | 6 | Harmony TargetMethods 自动枚举 Check |
-| PF Action | `DelayablePathfinderAction` | 1 | sealed override Trigger |
-| Goal | `MisisonGoal` 子类 | 15 | Harmony TargetMethods 自动枚举 isComplete |
+| 体系 | 怎么门控 |
+|---|---|
+| 原版 Action（`SA*`）、Condition（`SC*`）、Goal（`MisisonGoal` 子类） | 启动时枚举 Hacknet 本体的 `Trigger` / `Check` / `isComplete` |
+| Pathfinder 的 `DelayablePathfinderAction` | 补它唯一的 `Trigger` |
+| Pathfinder 和第三方程序集里的 Action、Condition、Goal | 所有插件加载完后再补（`Shared/Scope/ScopeHost.cs`） |
+| Faction 动作（`CustomFactionAction`） | 单独补（`ScopeFactionPatches.cs`） |
+| 任务：根元素、`missionStart` / `missionEnd` / `nextMission` | `ScopeMissionPatches.cs` |
+| Sequencer、HackScript | 见 1.2.1、1.2.2 |
+| 自定义对象 | 见 1.2.3 |
 
 ---
 
-## 二、PTR 替换系统
+## 二、占位符
 
-### 2.1 Globle 替换（主线角色）
+### 2.1 主线角色
 
-`Players-Cli.xml` 的 `<Globle>` 节定义角色对应的替换符映射：
+`Players-Cli.xml` 的 `<Globle>`（服务端和客户端都要放这个文件）：
 
 ```xml
 <Globle SelectedName="p1">
   <PlayerReplacementsGroup name="p1">
     <PTR Org="#PLAYERNAME#" Curr="#P1NAME#" />
-    <PTR Org="#PLAYER_IP#" Curr="#P1_IP" />
+    <PTR Org="#PLAYER_IP#"  Curr="#P1_IP#" />
   </PlayerReplacementsGroup>
 </Globle>
 ```
 
-当玩家选择角色 `p1` 后：
-- `#P1NAME#` → 在 `ComputerLoader.filter()` 中被替换为 `#PLAYERNAME#` → 最终解析为玩家名
-- `#P1_IP#` → 在 filter 中被替换为 `#PLAYER_IP#` → 最终解析为玩家 IP
+- `#P1NAME#`：所有人那里都替换成扮演 p1 的玩家在游戏内显示的名字。
+- `#P1_IP#`：所有人那里都替换成他的玩家节点的 IP。没有给 p1 配置玩家节点时，只在他自己那里替换。
+- 其它 `Org`：只在扮演这个角色的玩家自己那里替换。
 
-### 2.2 Private 替换（支线角色）
+### 2.2 支线角色
+
+`<Private>` 里同名的组，`num` 是人数，`<Player>` 的顺序是位置：
 
 ```xml
 <Private>
   <PlayerReplacementsGroup name="mission1-private" num="2">
     <Player name="1">
       <PTR Org="#PLAYERNAME#" Curr="#M-P1NAME#" />
-      <PTR Org="#PLAYER_IP#" Curr="#M-P1_IP" />
+      <PTR Org="#PLAYER_IP#"  Curr="#M-P1_IP#" />
     </Player>
     <Player name="2">
       <PTR Org="#PLAYERNAME#" Curr="#M-P2NAME#" />
-      <PTR Org="#PLAYER_IP#" Curr="#M-P2_IP" />
+      <PTR Org="#PLAYER_IP#"  Curr="#M-P2_IP#" />
     </Player>
   </PlayerReplacementsGroup>
 </Private>
 ```
 
-组队任务提交、玩家分到位置后，对应的 `#M-P1NAME#` → `#PLAYERNAME#` 映射被动态注入。
+组队任务提交、分到位置后生效，替换规则同上。位置由 `team` 命令、组队面板或任务界面的组队条分配，见 [README.Teams.md](README.Teams.md)。
 
-### 2.3 实现方式
+### 2.3 实现
 
-- `PlayerConfigLoader.LoadPrtMappings()` — 从 `Players-Cli.xml` 解析 PTR 映射
-- `PlayerPtrFilterPatch`（`ClientPlugin/Patches/Patches.cs`）— `ComputerLoader.filter()` 的 **Prefix** 补丁
-- Prefix 做字符串替换：`#P1_IP#` → `#PLAYER_IP#`，再由原版 filter 解析 → `os.thisComputer.ip`
-- **不会产生循环调用**（Prefix 只做字符串替换，不调用 filter 自身）
+`ComputerLoader.filter` 的前置补丁里只做字符串替换，不会循环调用。顺序是：主线名字、支线名字、自己的其余占位符（换成 `#PLAYER_IP#` 等，再由原版解析）、别人的 IP。
 
 ---
 
-## 三、支线角色分配
+## 三、代码位置
 
-由组队任务（`team` 命令、组队面板、任务界面的组队条）分配，见 [README.Teams.md](README.Teams.md)。旧的 `selectplayer` 命令已移除。
-
----
-
-## 四、文件清单
-
-### 新增文件
-
-| 文件 | 作用 |
-|------|------|
-| `ClientPlugin/Scope/ScopeInfo.cs` | Scope 数据模型 |
-| `ClientPlugin/Scope/ScopeManager.cs` | Scope 存储（Global + Private + ConditionalWeakTable） |
-| `ClientPlugin/Scope/ScopePatches.cs` | 反序列化/序列化/Trigger/Check 门控补丁 |
-| `ClientPlugin/Scope/ScopeMissionPatches.cs` | Mission 元素 scope 预扫描 |
-| `ServerPlugin/Scope/ScopeInfo.cs` | ServerPlugin 侧 Scope 模型（备用） |
-| `ServerPlugin/Scope/ScopeManager.cs` | ServerPlugin 侧 Scope 存储（备用） |
-| `ServerPlugin/Scope/ScopePatches.cs` | ServerPlugin 侧补丁（门控已改为 no-op，委托给 ClientPlugin） |
-| `ServerPlugin/Scope/ScopeMissionPatches.cs` | ServerPlugin 侧 Mission scope（备用） |
-
-### 修改文件
-
-| 文件 | 改动 |
-|------|------|
-| `ClientPlugin/Patches/Patches.cs` | 新增 `PlayerPtrFilterPatch`（filter Prefix 补丁） |
-| `ClientPlugin/Players/PlayerConfigLoader.cs` | 新增 `CurrToOrgMappings` 字典、`LoadPrtMappings()`、`ClearMappings()` |
-| `ClientPlugin/Players/PlayerData.cs` | 新增 `SelectPlayerConfig` 属性 |
-| `ClientPlugin/Players/PlayerDataManager.cs` | 新增 `UpdateSelectPlayerConfig()`、加载时同步 `SelectPlayerConfig` |
-| `ClientPlugin/ClientPluginMain.cs` | 新增 `SelectPlayerConfig` 静态字段、PostLoad 注册命令 |
-| `ClientPlugin/Core/GameLauncher.cs` | `StartExtensionSession()` 中调用 `PlayerConfigLoader.LoadFromExtension()` |
-| `HacknetServerTerminal/Persistence/ServerProfile.cs` | 新增 `PlayersCount` 属性 |
-| `HacknetServerTerminal/Persistence/ServerStorage.cs` | 新增 `PlayersCount` 解析 |
-| `HacknetServerTerminal/Commands/CommandHandler.cs` | `StartServer()` 通过 Pipe 查询 PlayersCount |
-| `HacknetServerTerminal/Program.cs` | `PLAYERS_COUNT:` 加入认可回复列表 |
-| `ServerPlugin/Network/ServerManager.cs` | 新增 `GET_PLAYERS_COUNT` 处理器 |
-
----
-
-## 五、网络架构
-
-```
-┌─────────────────┐    LiteNetLib    ┌──────────────────┐
-│  Client A       │ ◄──────────────► │  Server Terminal │
-│  (ClientPlugin)  │                 │  (HacknetServer)  │
-│  ScopePatches OK │    NamedPipe     │                   │
-│  Teams OK        │ ◄──────────────► │  零改动 YES        │
-└─────────────────┘                 └────────┬─────────┘
-                                             │ LiteNetLib
-┌─────────────────┐                          │
-│  Client B       │ ◄────────────────────────┘
-│  (ClientPlugin)  │
-│  ScopePatches OK │
-│  Teams OK        │
-└─────────────────┘
-```
-
-- 所有 `EVENT:` 消息（含 `PLAYER_SELECT`、`MISSION_READY`）由服务端自动广播
-- 服务端只做中继和日志记录，不参与 scope 过滤
-- 每个客户端独立判断 scope，匹配则执行，不匹配则跳过
+| 位置 | 内容 |
+|---|---|
+| `Shared/Scope/` | 多角色匹配、外部程序集门控、公开 API 的宿主、HackScript、写回存档 |
+| `ClientPlugin/Scope/`、`ServerPlugin/Scope/` | 两端各自的登记、门控、任务函数、Faction 动作 |
+| `ClientPlugin/Players/PlayerConfigLoader.cs`、`ServerPlugin/Patches/ServerPtrPatch.cs` | 占位符映射 |
+| `Shared/Players/IpPlaceholders.cs` | IP 占位符 |
+| `Shared/Teams/` | 组队任务 |
 
 ## 相关文档
 
 - [组队任务](README.Teams.md)
 - [Scope API](README.ScopeApi.md)
 - [Sequencer](README.Sequencer.md)
-- [Scope 待办](TODO.ScopeAdaptation.md)
+- [适配状态与缺口](TODO.ScopeAdaptation.md)
 - [阵营 Rank 同步](README.Factions.md)

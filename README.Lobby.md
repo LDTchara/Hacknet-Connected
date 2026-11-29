@@ -1,10 +1,10 @@
-# 准备大厅（开局前）
+# 大厅、暂停、重连与存档
 
 [Wiki 首页](docs/README.md) / [玩家与服主](docs/Players.md)
 
 终端执行 `start` 后不再立刻开局，而是先开放准备大厅：等客户端加入、所有人准备好之后，服务端先进入游戏，准备完毕后再放客户端进来。
 
-> 状态：大厅、聊天、全员暂停 / 掉线原地重连、阶段预设（见 README.Phases.md）已写完，**未实测**。
+> 状态：已写完，编译通过，**未实测**。
 
 ## 流程
 
@@ -47,7 +47,7 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 **总是排除**：
 - `.ign` 本身；
 - 每个人不同的 `Config.tmp`；
-- 两端各放一份的 `Players-Ser.xml` / `Players-Cli.xml`；
+- `Players-Ser.xml` / `Players-Cli.xml`（两端可以不同，所以改了也查不出来，作者自己保证一致）；
 - 两端本来就不同的 HNC 插件（plugins 目录下的 `ClientPlugin*.dll` / `ServerPlugin*.dll`）。
 
 **其它说明**：
@@ -143,7 +143,9 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 9. 全员暂停：游戏中拔掉某个客户端的网线（或让它的进程卡住超过 6 秒）。所有人都应显示 GAME PAUSED 和 "Waiting for ..."；恢复网络后应自动继续，掉线的那个客户端不用读档。
 10. 强制继续：重复上一步，服务端按 F9，其他人应继续；掉线的人回来后原地继续。
 11. 手动暂停：服务端按 F8 全员暂停，再按 F9 继续。
-12. 终端重开：游戏中关掉终端，客户端冻结并重连；重开终端、`login`、`start` 后，客户端应退回大厅重新加入。
+12. 终端重开：游戏中关掉终端，客户端和服务端都冻结并重连；重开终端、按 Y、`login`、`start` 后，服务端和客户端都应退回大厅。
+13. 服务端游戏重开：游戏中关掉服务端游戏，客户端应全员暂停；重开游戏、点 `[Start Server]` 后，所有人应退回大厅。
+14. 文件校验：改动客户端扩展里的一个文件再加入，应列出这个文件并拒绝；改回来点 Check Again 应能进入。
 
 ## 开局失败与放弃等待
 
@@ -196,7 +198,7 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 每份存档带"版本号 + 内容哈希"，登录时比较新旧，避免终端那份更旧的存档覆盖本地进度。
 
 - **本机**：
-  - 每次存档写完、内容有变化，版本号 +1，记在 `OnlineSaves/Stamps/{服务器}_{账户}.txt`。
+  - 每次存档写完、内容有变化，版本号 +1，记在 `OnlineSaves/Stamps/{服务器}_{账户}.txt`（`OnlineSaves` 在游戏程序目录下）。
   - 上传要等 Hacknet 的后台保存线程写完再读文件。以前调完 `saveGame()` 立刻读，经常传上去上一次的存档。
   - 两次上传至少间隔 10 秒；冷却期内的保存会延后补传，不再丢掉。
 - **终端**：
@@ -215,6 +217,11 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 |---|---|
 | `Shared/Lobby/LobbyProtocol.cs` | 协议和大厅状态的编码（终端和两个插件共用） |
 | `Shared/Lobby/LobbyUi.cs` | 两个大厅界面共用的绘制代码 |
+| `Shared/Lobby/PlayerDirectory.cs` | 玩家目录：编号 → 角色、游戏内名字 |
+| `Shared/Integrity/`、`HacknetServerTerminal/Lobby/ExtIntegrity.cs`、`ClientPlugin/Lobby/ClientExtCheck.cs` | 扩展文件校验 |
+| `ClientPlugin/Persistence/SaveStamps.cs`、`HacknetServerTerminal/Network/SaveStore.cs` | 存档版本戳 |
+| `ClientPlugin/Persistence/OnlineSaves.cs` | 客户端数据目录 |
+| `ServerPlugin/Network/ServerManager.cs`、`HacknetServerTerminal/Program.cs` | 管道与重连 |
 | `Shared/Lobby/RoleConfig.cs` | 用大厅的角色分配生成"Config.tmp 内容"，供原有读取代码使用 |
 | `Shared/Lobby/LobbyChat.cs` | 聊天记录和聊天框（输入、换行显示） |
 | `Shared/Pause/` | 暂停协议、暂停闸门（取自 Freezer，按原因暂停 + 提示画面） |

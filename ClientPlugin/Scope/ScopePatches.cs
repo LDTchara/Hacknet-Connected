@@ -127,10 +127,8 @@ public static class ScopePatches
     public static void GetSaveStringPostfix(SerializableAction __instance, ref string __result)
     {
         var scope = ScopeManager.GetScope(__instance);
-        if (scope == null || scope.IsPublic) return;
-        int pos = __result.IndexOf(' ') + 1;
-        if (pos > 0)
-            __result = __result.Insert(pos, $"players=\"{scope.Players}\" group=\"{scope.Group}\" ");
+        if (scope == null || scope.IsPublic || __result == null) return;
+        __result = HNC.Scope.ScopeXml.Insert(__result, scope.Players, scope.Group);
     }
 
     /// <summary>原版 Condition 存档写回 players/group（P0-3）</summary>
@@ -140,9 +138,7 @@ public static class ScopePatches
     {
         var scope = ScopeManager.GetScope(__instance);
         if (scope == null || scope.IsPublic || __result == null) return;
-        int pos = __result.IndexOf(' ') + 1;
-        if (pos > 0)
-            __result = __result.Insert(pos, $"players=\"{scope.Players}\" group=\"{scope.Group}\" ");
+        __result = HNC.Scope.ScopeXml.Insert(__result, scope.Players, scope.Group);
     }
 
     [HarmonyPostfix]
