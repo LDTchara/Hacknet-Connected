@@ -19,6 +19,7 @@ internal class ClientLobbyScreen : GameScreen
     private const int IdBack = 8940003;
     private const int IdRetry = 8940004;
     private const int IdPhaseBase = 8940100;
+    private const int IdRoleBase = 8940200;
 
     private bool _leaving;
 
@@ -101,7 +102,13 @@ internal class ClientLobbyScreen : GameScreen
         {
             case ClientLobbyStatus.Connecting:
             case ClientLobbyStatus.Joining:
-                LobbyUi.Centered(GuiData.smallfont, "Connecting to the lobby...", lx, 160f, Color.Yellow);
+                LobbyUi.Centered(GuiData.smallfont,
+                    ClientExtCheck.Current == ClientExtCheck.State.Hashing ? "Checking your extension files..." : "Connecting to the lobby...",
+                    lx, 160f, Color.Yellow);
+                break;
+
+            case ClientLobbyStatus.ExtMismatch:
+                DrawExtMismatch(listArea, lx);
                 break;
 
             case ClientLobbyStatus.NotOpen:
@@ -181,10 +188,22 @@ internal class ClientLobbyScreen : GameScreen
         }
         LobbyUi.Centered(GuiData.smallfont, status, cx, y + 16f, statusColor);
 
+        // 主线角色：开局前随时可选（换角色要重新准备）；开局后只有还没角色的人（中途加入）能选
+        string myRole = ClientLobby.Self?.Role ?? "";
+        bool needRole = state.Roles.Count > 0 && myRole.Length == 0;
+        float below = y + 40;
+        if (state.Phase == LobbyPhase.Lobby || (state.Phase == LobbyPhase.InGame && needRole))
+            below = LobbyUi.DrawRolePicker(state, new Rectangle(listArea.X, (int)y + 46, listArea.Width, 90),
+                ClientNetworkManager.PlayerId, myRole, IdRoleBase, enabled: true, allowNone: false, ClientLobby.SetRole);
+
         if (state.Phase == LobbyPhase.Lobby)
         {
             bool ready = ClientLobby.Self?.Ready == true;
-            if (Button.doButton(IdReady, cx - 110, bottomY, 220, 36,
+            if (needRole)
+            {
+                Button.doButton(IdReady, cx - 110, bottomY, 220, 36, "Pick a role first", Color.DimGray);
+            }
+            else if (Button.doButton(IdReady, cx - 110, bottomY, 220, 36,
                 ready ? "Cancel Ready" : "Ready", ready ? Color.Gray : Color.LightGreen))
             {
                 ClientLobby.SetReady(!ready);
@@ -192,14 +211,23 @@ internal class ClientLobbyScreen : GameScreen
         }
         else if (ClientLobby.CanStartNow)
         {
+            if (needRole)
+            {
+                Button.doButton(IdStart, cx - 110, bottomY, 220, 36, "Pick a role first", Color.DimGray);
+                return;
+            }
+
             bool offer = ClientPhases.ShouldOffer(state);
             if (offer)
-                DrawPhasePicker(listArea, (int)y + 50, bottomY - 10);
+                DrawPhasePicker(listArea, (int)below + 4, bottomY - 10);
 
-            // 选了阶段预设时由预设自动进入；没选时照常可以直接开始（从扩展默认起点开新游戏）
+            // 选了阶段预设时由预设自动进入；没选时照常可以直接开始：
+            // 有存档 → 继续存档；没有 → 从扩展默认起点开新游戏
+            bool hasSave = ClientPhases.HasSave;
+            string label = !offer ? "Start Game" : hasSave ? "Continue from save" : "Start without preset";
             if (ClientPhases.Chosen == null &&
-                Button.doButton(IdStart, cx - 110, bottomY, 220, 36,
-                    offer ? "Start without preset" : "Start Game", offer ? Color.Gray : Color.LightGreen))
+                Button.doButton(IdStart, cx - 110, bottomY, 220, 36, label,
+                    !offer || hasSave ? Color.LightGreen : Color.Gray))
             {
                 StartGame();
             }
@@ -219,6 +247,13 @@ internal class ClientLobbyScreen : GameScreen
 
         LobbyUi.Text(font, $"Choose a starting point (role: {ClientPhases.Role})", area.X + 8, top, Color.LightGreen);
         int y = top + LobbyUi.RowHeight + 4;
+        if (ClientPhases.HasSave)
+        {
+            // 有存档的人：不选就继续存档；选了预设会备份旧存档后按预设开新游戏
+            LobbyUi.Text(GuiData.tinyfont, "You have a save. Pick a phase only if your save is behind; the old save will be backed up.",
+                area.X + 8, y - 4, Color.Yellow);
+            y += LobbyUi.RowHeight - 6;
+        }
 
         for (int i = 0; i < options.Count && y + LobbyUi.RowHeight <= bottom; i++)
         {
@@ -258,6 +293,29 @@ internal class ClientLobbyScreen : GameScreen
                 area.X + 8, Math.Min(y + 6, bottom), Color.Yellow);
     }
 
+    /// <summary>扩展文件和服务端不一致：列出差异（最多显示能放下的行数，完整列表在日志里）</summary>
+    private static void DrawExtMismatch(Rectangle area, int cx)
+    {
+        LobbyUi.Centered(GuiData.smallfont, "Your extension files do not match the server's. Connection refused.", cx, 150f, Color.OrangeRed);
+        LobbyUi.Centered(GuiData.tinyfont, "Update or restore these files (the full list is in the log), then press Check Again.", cx, 176f, Color.Gray);
+
+        var problems = ClientExtCheck.Problems;
+        int y = 204, maxY = area.Bottom - 60;
+        int shown = 0;
+        foreach (var line in problems)
+        {
+            if (y + 18 > maxY) break;
+            Color c = line.StartsWith("MISSING") ? Color.Yellow : line.StartsWith("EXTRA") ? Color.LightBlue : Color.OrangeRed;
+            LobbyUi.Text(GuiData.tinyfont, line, area.X + 8, y, c);
+            y += 18;
+            shown++;
+        }
+        if (shown < problems.Count)
+            LobbyUi.Text(GuiData.tinyfont, $"... and {problems.Count - shown} more", area.X + 8, y, Color.Gray);
+
+        DrawRetry(cx, area.Bottom - 40, "Check Again");
+    }
+
     private static void DrawRetry(int cx, int y, string label)
     {
         if (Button.doButton(IdRetry, cx - 90, y, 180, 32, label, Color.LightBlue))
@@ -275,6 +333,15 @@ internal class ClientLobbyScreen : GameScreen
     {
         var server = ClientLobby.Server;
         var account = ClientLobby.Account;
+
+        // 主线角色：按大厅的分配生成"Config.tmp 内容"，GameLauncher 里的 PlayerConfigLoader 随后读它。
+        // 必须在 End() 之前（End 会清掉大厅状态）
+        var lobby = ClientLobby.State;
+        string ext = Hacknet.Extensions.ExtensionLoader.ActiveExtensionInfo?.GetFullFolderPath() ?? "";
+        RoleConfig.Override = lobby != null && ext.Length > 0
+            ? RoleConfig.Build(lobby, ClientLobby.Self?.Role, System.IO.Path.Combine(ext, "Config.tmp"))
+            : null;
+
         ClientLobby.End();
         Leave();
         if (server != null && account != null)

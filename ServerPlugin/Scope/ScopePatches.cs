@@ -282,6 +282,15 @@ internal static class ScopeGatePatches
             yield return m;
     }
 
+    /// <summary>
+    /// PostLoad 时调用：Hacknet.dll 之外的程序集（PathfinderAPI、第三方 mod）里的
+    /// Condition.Check / Goal.isComplete / Action.Trigger 补门控（TargetMethods 只覆盖 Hacknet 本体）。
+    /// 本方法没有 Harmony 注解，不会和 TargetMethods 约定冲突。
+    /// </summary>
+    internal static void PatchExternalGates(Harmony harmony) =>
+        HNC.Scope.ScopeHost.PatchExternalGates(harmony, typeof(ScopeGatePatches).GetMethod(
+            nameof(ScopeGatePrefix), BindingFlags.Public | BindingFlags.Static)!, "ScopeGate");
+
     [HarmonyPrefix]
     public static bool ScopeGatePrefix(object __instance)
     {
@@ -294,12 +303,11 @@ internal static class ScopeGatePatches
         string myRole = ServerPlugin.SelectPlayerConfig ?? "";
         if (string.IsNullOrEmpty(scope.Group))
         {
-            return string.Equals(scope.Players, myRole,
-                StringComparison.OrdinalIgnoreCase);
+            return HNC.Scope.ScopeMatch.Has(scope.Players, myRole);
         }
 
         // 组私有（players="1" group="..."）：主机通过组队任务（team）分到的位置
         return HNC.Teams.TeamPlayer.MyIdentities.TryGetValue(scope.Group, out var mySlot)
-            && string.Equals(scope.Players, mySlot, StringComparison.OrdinalIgnoreCase);
+            && HNC.Scope.ScopeMatch.Has(scope.Players, mySlot);
     }
 }

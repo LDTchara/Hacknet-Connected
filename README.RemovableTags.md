@@ -1,6 +1,6 @@
 # 可移除标签：卸载挂载中的条件 / 动作
 
-> 状态：已写，**未编译、未在游戏里验证**。调研和取舍过程见 `RESEARCH.RemovableConditionalActions.md`。
+> 状态：已写，编译通过，**未实测**。调研和取舍过程见 `RESEARCH.RemovableConditionalActions.md`。
 
 ## 用法
 

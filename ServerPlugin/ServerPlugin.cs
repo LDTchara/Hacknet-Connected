@@ -38,6 +38,17 @@ public class ServerPlugin : HacknetPlugin
         _harmony = new Harmony(ModGUID);
         // 单 dll 合并构建时，ServerClientEventsMod 的 Load 也会 PatchAll 同一个程序集；这里去重
         ServerClientEventsMod.Events.HarmonyPatchOnce.PatchAll(_harmony, typeof(ServerPlugin).Assembly);
+
+        // Scope 通用层：其他 mod 通过 HNC.Scope.HncScope 使用（服务端主机按自己的角色 / 组队位置判断）
+        HNC.Scope.HncScope.Runtime = new HNC.Scope.ScopeHost(_harmony,
+            typeof(ScopeGatePatches).GetMethod(nameof(ScopeGatePatches.ScopeGatePrefix))!)
+        {
+            Role = () => SelectPlayerConfig ?? "",
+            Slots = () => HNC.Teams.TeamPlayer.MyIdentities,
+            Get = o => ScopeManager.GetScope(o) is { } s ? new HNC.Scope.ScopeTag(s.Players, s.Group) : null,
+            Put = (o, t) => ScopeManager.Register(o, new ScopeInfo { Players = t.Players, Group = t.Group }),
+            Remove = ScopeManager.Remove,
+        };
         return true;
     }
 
@@ -49,12 +60,32 @@ public class ServerPlugin : HacknetPlugin
     public override void PostLoad()
     {
         ServerMail.RegisterCommand();
+        HNC.Sequencer.SequencerScope.RegisterActions();
         ServerNodeSync.RegisterCommand();
         ServerTeams.RegisterCommand();
         // 全局 flag：标记剧情执行入口（此时其它 mod 的动作类型都已加载）
-        if (_harmony != null) ServerFlags.Setup(_harmony);
+        if (_harmony != null)
+        {
+            ServerFlags.Setup(_harmony);
+            // 此时所有插件已加载：PF / 第三方 mod 的 Condition、Goal、Action 补 scope 门控，Faction Action 门控
+            ScopeGatePatches.PatchExternalGates(_harmony);
+            ScopeFactionPatches.Apply(_harmony);
+        }
         HNC.IrcChat.IrcChatFeature.Register();
         HNC.RemovableTags.RemovableTagsFeature.Register();
+
+        // Sequencer 的 scope 配置：主机的主线角色 + 组队任务里的位置
+        HNC.Sequencer.SequencerScope.MyRole = () =>
+            (ServerPlugin.SelectPlayerConfig ?? ServerLobby.State?.HostRole ?? "").Trim().TrimEnd(';');
+        HNC.Sequencer.SequencerScope.MySlot = g => HNC.Teams.TeamPlayer.MyIdentities.TryGetValue(g, out var slot) ? slot : null;
+        HNC.Players.IpPlaceholders.NodeOfRole = PlayerNodeManager.GetNodeForPlayer;
+        HNC.Players.IpPlaceholders.DeriveIp = node => WorldSeedSync.IsInitialized ? PlayerNodeManager.DeriveNodeIp(WorldSeedSync.MasterSeed, node) : null;
+        HNC.Sequencer.SequencerScope.MyPlayerId = () => 0;
+        HNC.Sequencer.SequencerScope.IsHost = () => true;
+        // 快照：主机的存档存在本地（不经管道传），回档时换回去
+        HNC.Sequencer.SequencerScope.ReadSave = ServerLobby.ReadHostSave;
+        HNC.Sequencer.SequencerScope.SubmitSnapshot = ServerLobby.StoreHostSnapshot;
+        HNC.Sequencer.SequencerScope.OnRestore = ServerLobby.RestoreHostSnapshot;
 
         Console.WriteLine("[ServerPlugin.PostLoad] Scanning for static Random fields...");
 
@@ -116,9 +147,9 @@ internal static class CreateAccountPatch
             if (eif != null)
             {
                 string cfgPath = Path.Combine(eif.GetFullFolderPath(), "Config.tmp");
-                if (File.Exists(cfgPath))
+                if (HNC.Lobby.RoleConfig.Exists(cfgPath))
                 {
-                    string role = File.ReadAllText(cfgPath).Trim()
+                    string role = HNC.Lobby.RoleConfig.ReadAllText(cfgPath).Trim()
                         .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                         .FirstOrDefault()?.Trim() ?? "";
                     if (!string.IsNullOrEmpty(role))
@@ -279,6 +310,8 @@ internal static class ResetServerStatePatch
         ServerPhases.Reset();
         ServerNodeSync.Reset();
         HNC.Flags.FlagSync.Reset();
+        HNC.Factions.FactionSync.Reset();
+        HNC.Sequencer.SequencerScope.Reset();
     }
 }
 
@@ -312,8 +345,11 @@ internal static class GameUpdatePatch
         ServerNodeSync.Update();
         ServerTeams.Update();
         HNC.Flags.FlagSync.Update();
+        HNC.Factions.FactionSync.Update();
+        HNC.Sequencer.SequencerScope.Update();
         ServerSync.Update();
         ServerMail.Update();
+        HNC.IrcChat.MentionRings.Update();
 
         // ── 种子已生成且 Pipe 已连接，发送种子（含随机状态+计数器+IP计数器） ──
         if (WorldSeedSync.IsInitialized && !WorldSeedSync.SeedSent && ServerManager.IsConnected)

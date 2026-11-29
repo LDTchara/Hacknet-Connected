@@ -101,8 +101,8 @@ internal static class TeamPlayer
     {
         var os = OS.currentInstance;
         if (!IsOnline()) return "Not in an online game.";
-        if (line.Trim().StartsWith("confirm", StringComparison.OrdinalIgnoreCase) && os?.currentMission != null)
-            return "Finish or abandon your current mission before confirming.";
+        if (line.Trim().StartsWith("confirm", StringComparison.OrdinalIgnoreCase) && os != null && ConfirmBlocker(os) is { } why)
+            return why;
         Send($"{TeamProtocol.Cmd}{TeamProtocol.ToB64(line)}:{TeamProtocol.ToB64(os?.defaultUser.name ?? "")}");
         return null;
     }
@@ -142,9 +142,9 @@ internal static class TeamPlayer
             OpenPanel();
             return;
         }
-        if (sub == "confirm" && os.currentMission != null)
+        if (sub == "confirm" && ConfirmBlocker(os) is { } why)
         {
-            os.write("[组队] 你当前有任务在进行，先完成或放弃它，再确认组队。");
+            os.write("[组队] " + why);
             return;
         }
 
@@ -209,20 +209,80 @@ internal static class TeamPlayer
     /// <summary>是组队任务就返回信息，否则 null</summary>
     internal static TeamMissionInfo? GetTeamInfo(ActiveMission? m)
     {
-        if (m == null || !Online) return null;
-        string group = GroupOf(m);
+        if (m == null) return null;
+        string title = !string.IsNullOrWhiteSpace(m.postingTitle) ? m.postingTitle
+                     : !string.IsNullOrWhiteSpace(m.email.subject) ? m.email.subject
+                     : "";
+        return GetTeamInfoForFile(m.reloadGoalsSourceFile, title);
+    }
+
+    /// <summary>按任务文件判断（邮件下发的任务还没有 ActiveMission 对象）。title 为空时读文件里的 posting / email 标题。</summary>
+    internal static TeamMissionInfo? GetTeamInfoForFile(string? file, string title = "")
+    {
+        if (string.IsNullOrWhiteSpace(file) || !Online) return null;
+        var root = LoadRoot(file!);
+        if (root == null) return null;
+        string group = GroupOf(root);
         if (string.IsNullOrEmpty(group)) return null;
 
         var def = LoadGroup(group);
         if (def == null || def.Num <= 0) return null;
 
-        string? key = KeyOf(m.reloadGoalsSourceFile);
+        string? key = KeyOf(file);
         if (key == null) return null;
 
-        string title = !string.IsNullOrWhiteSpace(m.postingTitle) ? m.postingTitle
-                     : !string.IsNullOrWhiteSpace(m.email.subject) ? m.email.subject
-                     : Path.GetFileNameWithoutExtension(key);
-        return new TeamMissionInfo { Key = key, Group = group, Slots = def.Num, Title = title };
+        if (string.IsNullOrWhiteSpace(title))
+            title = (string?)root.Element("posting")?.Attribute("title")
+                    ?? root.Element("email")?.Element("subject")?.Value
+                    ?? "";
+        if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(key);
+        return new TeamMissionInfo { Key = key, Group = group, Slots = def.Num, Title = title.Trim() };
+    }
+
+    private static XElement? LoadRoot(string file)
+    {
+        try
+        {
+            string path = LocalizedFileLoader.GetLocalizedFilepath(file);
+            return File.Exists(path) ? XDocument.Load(path).Root : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 任务的接受条件（&lt;posting reqs="flag1,flag2" requiredRank="N"&gt;）本机是否满足。
+    /// 满足返回 null，否则返回原因。直接读 XML，不调用 readMission（它会消耗随机数，打乱同步的随机状态）。
+    /// </summary>
+    internal static string? UnmetRequirements(string key, OS os)
+    {
+        var eif = ExtensionLoader.ActiveExtensionInfo;
+        if (eif == null) return null;
+        var root = LoadRoot(eif.FolderPath.TrimEnd('/', '\\') + "/" + key) ?? LoadRoot(Path.Combine(eif.GetFullFolderPath(), key));
+        var posting = root?.Element("posting");
+        if (posting == null) return null;
+
+        var missing = ((string?)posting.Attribute("reqs") ?? "")
+            .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(f => f.Trim())
+            .Where(f => f.Length > 0 && !os.Flags.HasFlag(f)).ToList();
+        if (missing.Count > 0) return $"you have not unlocked this mission yet (missing: {string.Join(", ", missing)})";
+
+        if (int.TryParse((string?)posting.Attribute("requiredRank"), out int rank) &&
+            os.currentFaction != null && os.currentFaction.playerValue < rank)
+            return $"your faction rank is too low ({os.currentFaction.playerValue} / {rank})";
+        return null;
+    }
+
+    /// <summary>确认组队前检查：本机有任务在进行，或不满足任务的接受条件，就返回提示</summary>
+    private static string? ConfirmBlocker(OS os)
+    {
+        if (os.currentMission != null) return "Finish or abandon your current mission before confirming.";
+        var team = MyFormingTeam;
+        if (team == null) return null;
+        string? why = UnmetRequirements(team.Key, os);
+        return why == null ? null : $"You cannot take \"{team.Title}\": {why}. Leave the team with 'team leave'.";
     }
 
     /// <summary>向终端申请锁定任务（任务板 Accept 被拦下时）</summary>
@@ -236,14 +296,10 @@ internal static class TeamPlayer
     }
 
     /// <summary>任务所属的 group：任务文件根元素的 group，没有再看 missionStart / missionEnd / nextMission</summary>
-    private static string GroupOf(ActiveMission m)
+    private static string GroupOf(XElement root)
     {
         try
         {
-            string path = LocalizedFileLoader.GetLocalizedFilepath(m.reloadGoalsSourceFile);
-            if (!File.Exists(path)) return "";
-            var root = XDocument.Load(path).Root;
-            if (root == null) return "";
             string? g = (string?)root.Attribute("group");
             if (!string.IsNullOrEmpty(g)) return g!;
             foreach (var name in new[] { "missionStart", "missionEnd", "nextMission" })
@@ -316,6 +372,15 @@ internal static class TeamPlayer
 
     // ═══════════════════════════════════════════════ 身份 / 占位符 / 接任务
 
+    /// <summary>回档：清掉内存里的支线身份和分配（重新加入 / 开局后终端按快照里的组队状态补发）</summary>
+    public static void ResetIdentities()
+    {
+        MyIdentities.Clear();
+        _applied.Clear();
+        _pendingStarts.Clear();
+        Teams = new List<TeamView>();
+    }
+
     private static void Remember(string group, List<TeamAssignment> list) => _applied[group] = list;
 
     /// <summary>
@@ -343,6 +408,8 @@ internal static class TeamPlayer
                 if (string.IsNullOrEmpty(ptr.Curr) || string.IsNullOrEmpty(ptr.Org)) continue;
                 if (ptr.Org == "#PLAYERNAME#") SetNamePlaceholder(ptr.Curr, a.Name);
                 else if (mine) SetMyPlaceholder(ptr.Curr, ptr.Org);
+                // 别人的 IP 占位符：替换成他的玩家节点 IP（按他的主线角色找节点）
+                else if (ptr.Org == "#PLAYER_IP#") HNC.Players.IpPlaceholders.SetTeam(ptr.Curr, HNC.Lobby.PlayerDirectory.RoleOf(a.PlayerId));
             }
 
             if (mine)
@@ -427,6 +494,8 @@ internal static class TeamPlayer
 ///   在 draw 执行期间拦 sendEmail（并撤销 currentMission），再拦紧接着的 Activate。
 /// - 任务中心 MissionHubServer：直接拦私有方法 acceptMission（否则它会把任务从列表里删掉）。
 /// - DLC 任务中心（DHS）DLCHubServer：直接拦私有方法 PlayerAcceptMission（否则会把合约标成被本人认领）。
+/// - 邮件直接下发（ComputerLoader.loadMission：nextMission 任务链、剧情动作）：本机在这个组里还没有身份时拦下，
+///   改为申请锁定，等组队提交后再开始；已经有身份（同一支队伍的后续任务）照常加载。
 /// </summary>
 [HarmonyPatch]
 internal static class TeamAcceptPatches
@@ -472,6 +541,26 @@ internal static class TeamAcceptPatches
     [HarmonyPriority(Priority.First)]
     private static bool ActivatePrefix(ActiveMission __instance) =>
         TeamPlayer.Accepting || TeamPlayer.Blocked != __instance;
+
+    [HarmonyPrefix]
+    [HarmonyPatch(typeof(ComputerLoader), nameof(ComputerLoader.loadMission))]
+    private static bool LoadMissionPrefix(string filename)
+    {
+        if (TeamPlayer.Accepting) return true;
+        var os = OS.currentInstance;
+        if (os == null || !HncPause.GameRunning()) return true;
+        var info = TeamPlayer.GetTeamInfoForFile(filename);
+        if (info == null) return true;
+
+        // 已经在这个组里有身份：同一支队伍的后续任务（多段组队任务链），照常加载
+        if (TeamPlayer.MyIdentities.ContainsKey(info.Group)) return true;
+        var team = TeamPlayer.TeamForKey(info.Key);
+        if (team is { Started: true } && team.Find(TeamPlayer.MyPlayerId()) != null) return true;
+
+        os.write($"[组队] 收到组队任务 \"{info.Title}\"（需要 {info.Slots} 人），组队并提交后才会开始。");
+        TeamPlayer.RequestLock(info, os, "mail|");
+        return false;
+    }
 
     [HarmonyPrefix]
     [HarmonyPatch(typeof(MissionHubServer), "acceptMission")]

@@ -20,7 +20,9 @@ internal enum ClientLobbyStatus
     /// <summary>被服务端移出</summary>
     Kicked,
     /// <summary>与服务器断开</summary>
-    Disconnected
+    Disconnected,
+    /// <summary>扩展文件和服务端不一致，被拒绝加入（不自动重连）</summary>
+    ExtMismatch
 }
 
 /// <summary>
@@ -42,6 +44,10 @@ internal static class ClientLobby
 
     public static AvailableServer? Server { get; private set; }
     public static ClientAccountStructure? Account { get; private set; }
+
+    /// <summary>游戏内显示的名字（没填时和账户名相同，规则同 GameLauncher）</summary>
+    public static string GameName =>
+        Account == null ? "" : string.IsNullOrWhiteSpace(Account.GameUsername) ? Account.Name : Account.GameUsername;
 
     /// <summary>大厅聊天记录</summary>
     public static readonly LobbyChatLog Chat = new();
@@ -70,8 +76,13 @@ internal static class ClientLobby
         ReturnedFromGame = false;
         HNC.Pause.HncPause.ClearAll();   // 终端会在加入时补发当前的全员暂停状态
         ClientPhases.ResetForLobby();    // 同上，阶段进度也会补发
-        ClientNodeSync.Reset();
-        HNC.Flags.FlagSync.Reset();       // 全局 flag：加入时终端会发 FLAG_ALL          // 共享节点状态：加入时服务端会全部重发
+        ClientNodeSync.Reset();          // 共享节点状态：加入时服务端会全部重发
+        HNC.Flags.FlagSync.Reset();      // 全局 flag：加入时终端会发 FLAG_ALL
+        HNC.Factions.FactionSync.Reset(); // 阵营 rank：加入时终端会发 FACTION_ALL
+        HNC.Sequencer.SequencerScope.Reset();
+        PlayerDirectory.Clear();
+        ClientExtCheck.Reset();          // 扩展文件校验：连上后重新按服务端的 .ign 算
+        RoleConfig.Override = null;      // 主线角色：开局时按大厅分配重新生成
         _startRequested = false;
         _joinSent = false;
         _nextRetry = DateTime.MinValue;
@@ -101,14 +112,21 @@ internal static class ClientLobby
         if (connected && !_joinSent &&
             (Status == ClientLobbyStatus.Connecting || Status == ClientLobbyStatus.Joining))
         {
-            _joinSent = true;
             Status = ClientLobbyStatus.Joining;
-            ClientNetworkManager.Send(LobbyProtocol.Join + LobbyProtocol.ToB64(Account!.Name));
+            // 先做扩展文件校验：按服务端的 .ign 算出本机摘要后才发加入请求（终端比对，不一致就拒绝）
+            if (ClientExtCheck.Tick())
+            {
+                _joinSent = true;
+                ClientNetworkManager.Send(LobbyProtocol.Join + LobbyProtocol.ToB64(Account!.Name) + "::" + ClientExtCheck.Digest +
+                                          ":" + LobbyProtocol.ToB64(GameName));
+            }
         }
 
         if (!connected && !ClientNetworkManager.IsConnecting &&
-            Status != ClientLobbyStatus.Kicked && Status != ClientLobbyStatus.Disconnected)
+            Status != ClientLobbyStatus.Kicked && Status != ClientLobbyStatus.Disconnected &&
+            Status != ClientLobbyStatus.ExtMismatch)
         {
+            ClientExtCheck.OnDisconnected();
             Status = ClientLobbyStatus.Disconnected;
             State = null;
             _joinSent = false;
@@ -162,9 +180,25 @@ internal static class ClientLobby
             Console.WriteLine($"[Lobby] 关闭游戏界面失败: {ex.Message}");
         }
 
+        // 连接还在、终端那边还是大厅成员：先离开，Begin 再走完整的加入流程。
+        // 否则终端对同一连接的重复 JOIN 只补发状态，不会重发存档（回档、退回大厅后会读到旧的本地进度）
+        LeaveSilently();
         Begin(server, account);
         ReturnedFromGame = true;
         sman.AddScreen(new ClientLobbyScreen());
+    }
+
+    private static void LeaveSilently()
+    {
+        if (ClientNetworkManager.IsConnected) ClientNetworkManager.Send(LobbyProtocol.Leave);
+    }
+
+    /// <summary>回档时人还在大厅界面（没进游戏）：离开再重新加入，重新拿存档</summary>
+    public static void RejoinForRestore()
+    {
+        if (!Active || Server == null || Account == null) return;
+        LeaveSilently();
+        Begin(Server, Account);
     }
 
     /// <summary>大厅界面进入游戏时调用</summary>
@@ -174,6 +208,8 @@ internal static class ClientLobby
     public static bool TryHandle(string msg)
     {
         if (!msg.StartsWith(LobbyProtocol.Prefix, StringComparison.Ordinal)) return false;
+        // 游戏中也更新玩家目录（中途有人加入、选角色）
+        if (msg.StartsWith(LobbyProtocol.State, StringComparison.Ordinal)) PlayerDirectory.Update(LobbyState.Decode(msg));
         if (!Active) return true;
 
         if (msg.StartsWith(LobbyProtocol.Joined, StringComparison.Ordinal))
@@ -184,8 +220,9 @@ internal static class ClientLobby
         }
         else if (msg == LobbyProtocol.Closed)
         {
-            // 不再重发，等 LOBBY_OPENED
+            // 不再重发，等 LOBBY_OPENED（扩展校验也要等开放后重新问 .ign）
             Status = ClientLobbyStatus.NotOpen;
+            ClientExtCheck.OnDisconnected();
         }
         else if (msg == LobbyProtocol.Opened)
         {
@@ -256,6 +293,13 @@ internal static class ClientLobby
         }
     }
 
+    /// <summary>选主线角色（终端检查是否重复；换角色后需要重新准备）</summary>
+    public static void SetRole(string role)
+    {
+        if (Status != ClientLobbyStatus.Joined) return;
+        ClientNetworkManager.Send(LobbyProtocol.Role + LobbyProtocol.ToB64(role));
+    }
+
     public static void SetReady(bool ready)
     {
         if (Status != ClientLobbyStatus.Joined) return;
@@ -267,8 +311,17 @@ internal static class ClientLobby
     {
         State = null;
         _joinSent = false;
+        if (Status == ClientLobbyStatus.ExtMismatch) ClientExtCheck.Reset();   // Check Again：重新算本机文件
         Status = ClientLobbyStatus.Connecting;
         EnsureConnected();
+    }
+
+    /// <summary>扩展文件和服务端不一致（ClientExtCheck 调用，随后断开连接）</summary>
+    public static void OnExtMismatch()
+    {
+        Status = ClientLobbyStatus.ExtMismatch;
+        State = null;
+        _joinSent = false;
     }
 
     /// <summary>离开大厅（返回账户列表）</summary>

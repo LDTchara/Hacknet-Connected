@@ -34,7 +34,6 @@ HNC 仅支持可信局域网内的联机。请自行判断联机对象、扩展�
 | 角色与占位符 | 扩展作者 | `#P1NAME#` / `#P1_IP#` 等占位符，按玩家选的角色替换成实际玩家；每个角色有自己的电脑 |
 | Scope 门控 | 扩展作者 | 在动作 / 条件 / 任务上加 `players`、`group`，让某段剧情只在指定玩家那里执行 |
 | 组队任务 | 玩家 | 任务板接组队任务先到先得锁定，`team` 命令组队、确认、提交后全队同时开始 |
-| 支线角色选择（旧） | 玩家 | `selectplayer` 命令，建议改用 `team` |
 | 准备大厅 | 玩家 | 开局前等人、准备、移出、满员拒绝、聊天；服务端先进游戏，再放客户端进来 |
 | 全员暂停 | 自动 / 主机 | 任何人掉线全员暂停，重连后原地继续；主机可手动暂停 / 强制继续 |
 | 阶段预设 | 扩展作者 | 中途加入的玩家按自己的角色选一个阶段预设，等该阶段开始后进入 |
@@ -79,14 +78,15 @@ Output\Client\BepInEx\plugins\  → 客户端游戏的 BepInEx\plugins\   （See
 |---|---|---|
 | `Players-Ser.xml`（或 `Players.xml`） | 服务端的扩展根目录 | 角色和占位符定义；`<PlayersCount num="N">` = **客户端**名额 |
 | `Players-Cli.xml` | 客户端的扩展根目录 | 同上（客户端用） |
-| `Config.tmp` | 每台机器的扩展根目录 | 第一行是**本机玩家的角色**（如 `p1`；服务端主机一般是 `p0`），后面是全体玩家的角色分配，见下文 |
+| `.ign`（可选） | 服务端的扩展根目录 | 客户端加入时会比对扩展文件，不一致就拒绝加入。这里写不参与比对的路径，见 README.Lobby.md"扩展文件一致性检查" |
+| `Config.tmp` | 每台机器的扩展根目录 | **通过准备大厅联机时主线角色在大厅里选，不用手写**。文件仍用于：主机不选角色时的默认角色（如 `p0`）、`@P` 支线预设、单机测试。格式见下文 |
 
 ### 开服（服务端）
 1. 先打开终端 `HacknetServerTerminal.exe`，它会等待游戏连接。
 2. 启动 Hacknet，进入扩展详情页，点 **[ Start Server ]**。
 3. 回到终端按 **Y** 确认。
 4. 第一次需要先建一个服务器配置：`create <名字>` → `set port <端口，如 9050>` → `set hostaccountname <主机账户>` → `set hostaccountpassword <密码>` → `save`。
-5. `login <名字>` → `start`：游戏里弹出**准备大厅**，等客户端加入。
+5. `login <名字>` → `start`：游戏里弹出**准备大厅**，等客户端加入。已登录时可以用 `set port <端口>`、`set playerscount <人数>` 修改配置（下次 `start` 生效）。
 6. 所有人都点 **Ready** 后开局：满员直接开局；人数不足时主机会被问是否强制开始。
 7. 游戏中：**F8** 全员暂停，**F9** 强制继续。终端也可以用 `pause`、`resume`、`lobby`、`status`、`help`。
 
@@ -149,6 +149,7 @@ p1                ← 第一行：本机玩家的角色
 }
 ```
 
+- 联机时不用手写 `Config.tmp`：玩家在准备大厅里选主线角色，开局时自动生成上面这份内容，见 [README.Lobby.md](README.Lobby.md)。角色列表就是 `<Globle>` 里各组的 `name`。
 - 在节点、邮件、文件内容里写 `#P2NAME#`，加载时会变成"扮演 p2 的那个玩家的名字"。
 - `#P1_IP#` 在扮演 p1 的玩家那里会变成他自己电脑的 IP。
 - `PlayerNodes` 指定的电脑会成为对应角色玩家的"我的电脑"，各端的 IP 和位置一致。
@@ -172,9 +173,11 @@ p1                ← 第一行：本机玩家的角色
 |---|---|
 | 卸载挂着的条件集 / 延时动作（`RemoveableTag`） | [README.RemovableTags.md](README.RemovableTags.md) |
 | IRC / DHS 输入栏、`sendto`、@ 提及 | [README.IrcChat.md](README.IrcChat.md) |
-| 玩家邮件 `sendmail` | [README.PlayerMail.md](README.PlayerMail.md) |
+| 玩家邮件：邮件服务器里的写信界面、`sendmail` | [README.PlayerMail.md](README.PlayerMail.md) |
 | 准备大厅、全员暂停（作者需要知道：`PlayersCount` = 客户端名额） | [README.Lobby.md](README.Lobby.md) |
 | 给其他 mod 适配同步（HNC.Sync） | [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) |
+| 多人一起启动 Sequencer、多个 Sequencer、快照回档 | [README.Sequencer.md](README.Sequencer.md) |
+| 让自定义 mod 也按 `players` / `group` 分流（Scope 通用层 `HncScope`） | [README.ScopeApi.md](README.ScopeApi.md) |
 
 ### 写多人扩展时的注意事项
 - **服务端是权威**：一次性的世界事件（删节点、改共享文件）最好由服务端触发，或者用 Scope 限定只在一个玩家那里执行，否则每个客户端都会执行一遍。
@@ -205,6 +208,7 @@ p1                ← 第一行：本机玩家的角色
 
 ### 运行时同步
 - **玩家操作事件**：ServerClientEventsMod 的检测器（文件、任务、连接…）产生 `EVENT:…`，经终端广播；EventReceiver 应用到本地。应用时用 `Suppress` 标记防止事件被再次转发形成回环。动作不再复制（每人本机跑同一套剧情，复制会让公开动作执行多次）。
+- **阵营 rank**：所有人共用一个值，增量经终端累加后广播，见 [README.Factions.md](README.Factions.md)。
 - **全局 flag**：按 flag 是在哪里增删的决定范围（剧情 → 所有人；带 Scope → 本人；引擎 → 本机），终端保存全局集合并转发，见 [README.Flags.md](README.Flags.md)。
 - **节点破解进度**：端口 / 代理 / 防火墙不走 `EVENT`。默认不同步；共享节点由服务端权威同步（`NODE_RPT` 上报、`NODE_STATE` 广播），见 [README.NodeSync.md](README.NodeSync.md)。
 - **状态同步**（HNC.Sync，`SYNC:…`）：引擎检测已注册对象的字段变化，发增量或全量。原版 Daemon（邮件服务器、留言板、IRC、上传服务器）按文件夹树同步。玩家加入时（`SYNC_JOIN`）服务端发全量。
@@ -263,10 +267,10 @@ p1                ← 第一行：本机玩家的角色
 - 游戏程序集引用在各项目的 `libs\` 里。
 
 ### 文档索引
-[README.Lobby.md](README.Lobby.md) · [README.Teams.md](README.Teams.md) · [README.NodeSync.md](README.NodeSync.md) · [README.Flags.md](README.Flags.md) · [README.Phases.md](README.Phases.md) · [README.ScopeSystem.md](README.ScopeSystem.md) · [README.IrcChat.md](README.IrcChat.md) · [README.PlayerMail.md](README.PlayerMail.md) · [README.RemovableTags.md](README.RemovableTags.md) · [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) · [DESIGN.SyncLayer.md](DESIGN.SyncLayer.md) · [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)
+[README.Lobby.md](README.Lobby.md) · [README.Teams.md](README.Teams.md) · [README.NodeSync.md](README.NodeSync.md) · [README.Flags.md](README.Flags.md) · [README.Factions.md](README.Factions.md) · [README.Sequencer.md](README.Sequencer.md) · [README.Phases.md](README.Phases.md) · [README.ScopeSystem.md](README.ScopeSystem.md) · [README.ScopeApi.md](README.ScopeApi.md) · [README.IrcChat.md](README.IrcChat.md) · [README.PlayerMail.md](README.PlayerMail.md) · [README.RemovableTags.md](README.RemovableTags.md) · [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) · [DESIGN.SyncLayer.md](DESIGN.SyncLayer.md) · [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)
 
 ### 已知问题（摘要）
 - 大部分功能未经游戏内实测，见上方"状态"。
-- 暂停期间到期的延时动作（`ActionDelayer` 按真实时间）会在恢复后一起执行。
-- 玩家整个游戏进程重启后重新登录，终端那份存档可能比本地旧，会覆盖本地（存档版本戳方案未做）。
-- Scope 还有若干缺口（Faction rank 同步、Sequencer、HackScript 内容等），见 [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)。
+- 暂停时 `ActionDelayer` 的到期时间会顺延；只有 mod 在条件里直接比较 `DateTime.Now` 的写法顾不到（README.Lobby.md）。
+- **存档版本戳、阶段补位**：已写完，未实测。登录时比较本地和终端存档的新旧；存档落后时可以在大厅里选阶段预设进入（README.Lobby.md、README.Phases.md）。
+- Sequencer 效果广播、HackScript 逐条命令的 scope：已写完，未实测（README.ScopeSystem.md 1.2.1 / 1.2.2）。其余 Scope 缺口见 [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)。

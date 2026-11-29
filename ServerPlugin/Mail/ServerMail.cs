@@ -31,13 +31,31 @@ internal static class ServerMail
         public string From = "";
         public string Subject = "";
         public string Body = "";
+        public List<string> Attachments = new();
         public long ReceivedAt;
     }
 
     private static readonly List<Pending> PendingMails = new();
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
-    public static void RegisterCommand() => CommandManager.RegisterCommand("sendmail", HandleCommand);
+    public static void RegisterCommand()
+    {
+        CommandManager.RegisterCommand("sendmail", HandleCommand);
+        // 写信界面（Shared/Mail）接上主机的收发
+        HNC.Mail.MailBus.MyId = () => 0;
+        HNC.Mail.MailBus.Players = () => OnlinePlayers.Where(kv => kv.Key != 0)
+            .Select(kv => (kv.Key, HNC.Lobby.PlayerDirectory.NameOf(kv.Key, kv.Value))).ToList();
+        HNC.Mail.MailBus.SendToPlayer = Send;
+    }
+
+    /// <summary>经终端发给客户端玩家；返回错误文字，null = 已提交</summary>
+    private static string? Send(int toId, string subject, string body, string from, List<string> attachments)
+    {
+        if (!ServerManager.IsConnected) return "未连接到控制台";
+        // 必须用 SendToConsole：SendEvent 会把 2 秒内同类消息折叠掉
+        ServerManager.SendToConsole($"MAIL_OUT:{toId}:{B64(subject)}:{B64(body)}:{B64(from)}:{HNC.Mail.MailBus.PackAttachments(attachments)}");
+        return null;
+    }
 
     // ── Pipe 消息（主线程，ProcessPendingMessages 里先于 ':' 拆分调用） ──
 
@@ -75,8 +93,8 @@ internal static class ServerMail
     /// <summary>MAIL_TO_SERVER:{fromId}:{b64 fromName}:{b64 subject}:{b64 body}</summary>
     private static void OnMail(string msg)
     {
-        var p = msg.Split(new[] { ':' }, 5);
-        if (p.Length != 5) return;
+        var p = msg.Split(':');
+        if (p.Length < 5) return;
         try
         {
             PendingMails.Add(new Pending
@@ -84,6 +102,7 @@ internal static class ServerMail
                 From = Un64(p[2]),
                 Subject = Un64(p[3]),
                 Body = Un64(p[4]),
+                Attachments = p.Length > 5 ? HNC.Mail.MailBus.UnpackAttachments(p[5]) : new List<string>(),
                 ReceivedAt = Clock.ElapsedMilliseconds,
             });
             Update();
@@ -137,7 +156,7 @@ internal static class ServerMail
 
         try
         {
-            mail.addMail(MailServer.generateEmail(p.Subject, p.Body, p.From), user);
+            HNC.Mail.MailBus.Deliver(mail, HNC.Mail.MailBus.Build(p.Subject, p.Body, p.From, p.Attachments), user);
             os.write($"[Mail] 收到来自 {p.From} 的邮件：{p.Subject}");
             return true;
         }
@@ -191,10 +210,8 @@ internal static class ServerMail
 
         if (subject.Length > MaxSubjectChars) { os.write($"[!] 主题太长（最多 {MaxSubjectChars} 字符）"); return; }
         if (body.Length > MaxBodyChars) { os.write($"[!] 正文太长（最多 {MaxBodyChars} 字符）"); return; }
-        if (!ServerManager.IsConnected) { os.write("[!] 未连接到控制台"); return; }
-
-        // 必须用 SendToConsole：SendEvent 会把 2 秒内同类消息折叠掉
-        ServerManager.SendToConsole($"MAIL_OUT:{toId}:{B64(subject)}:{B64(body)}");
+        string? error = Send(toId, subject, body, os.defaultUser.name ?? "Server", new List<string>());
+        if (error != null) { os.write("[!] " + error); return; }
         os.write("[Mail] 已提交，等待控制台确认…");
     }
 

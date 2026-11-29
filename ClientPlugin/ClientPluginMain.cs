@@ -72,6 +72,17 @@ public class ClientPluginMain : HacknetPlugin
         // 单 dll 合并构建时，ServerClientEventsMod 的 Load 也会 PatchAll 同一个程序集；这里去重
         ServerClientEventsMod.Events.HarmonyPatchOnce.PatchAll(_harmony, typeof(ClientPluginMain).Assembly);
 
+        // Scope 通用层：其他 mod 通过 HNC.Scope.HncScope 使用（和剧情对象走同一套门控）
+        HNC.Scope.HncScope.Runtime = new HNC.Scope.ScopeHost(_harmony,
+            typeof(ScopeGatePatches).GetMethod(nameof(ScopeGatePatches.ScopeGatePrefix))!)
+        {
+            Role = () => SelectPlayerConfig ?? "",
+            Slots = () => ScopePatches.MyPrivateIdentities,
+            Get = o => ScopeManager.GetScope(o) is { } s ? new HNC.Scope.ScopeTag(s.Players, s.Group) : null,
+            Put = (o, t) => ScopeManager.Register(o, new ScopeInfo { Players = t.Players, Group = t.Group }),
+            Remove = ScopeManager.Remove,
+        };
+
         // 加载配置
         ClientProfileStorage.Load();
 
@@ -90,13 +101,40 @@ public class ClientPluginMain : HacknetPlugin
     /// </summary>
     public override void PostLoad()
     {
-        // 注册 selectplayer 命令
-        SelectPlayerCommand.Register();
+        // 注册命令
         SendMailCommand.Register();
+        PlayerMail.Setup();
         ClientTeams.RegisterCommand();
         ClientNodeSync.RegisterCommand();
         HNC.IrcChat.IrcChatFeature.Register();
         HNC.RemovableTags.RemovableTagsFeature.Register();
+
+        // Sequencer 的 scope 配置：主线角色 + 组队任务里的位置
+        HNC.Sequencer.SequencerScope.MyRole = () => (ClientPluginMain.SelectPlayerConfig ?? ClientPhases.Role).Trim().TrimEnd(';');
+        HNC.Sequencer.SequencerScope.MySlot = g => ScopePatches.MyPrivateIdentities.TryGetValue(g, out var slot) ? slot : null;
+        HNC.Players.IpPlaceholders.NodeOfRole = PlayerNodeManager.GetNodeForPlayer;
+        HNC.Players.IpPlaceholders.DeriveIp = node => WorldSeedSync.IsInitialized ? PlayerNodeManager.DeriveNodeIp(WorldSeedSync.MasterSeed, node) : null;
+        HNC.Sequencer.SequencerScope.MyPlayerId = () => ClientNetworkManager.PlayerId;
+        HNC.Sequencer.SequencerScope.IsHost = () => false;
+        // 快照：存档读出来分段上传给终端
+        HNC.Sequencer.SequencerScope.ReadSave = os => SaveStamps.ReadSave(os.SaveGameUserName);
+        HNC.Sequencer.SequencerScope.SubmitSnapshot = (id, data) =>
+        {
+            foreach (var m in HNC.Sequencer.SequencerProtocol.EncodeSnapChunks(id, data)) ClientNetworkManager.Send(m);
+            Console.WriteLine($"[Sequencer] 已上传快照存档（{data.Length} 字节）");
+        };
+        // 回档：退出游戏回到准备大厅；重新开局时终端会强制发快照存档（HAS_SAVE …:force）
+        HNC.Sequencer.SequencerScope.OnRestore = () =>
+        {
+            HNC.Pause.HncPause.ClearAll();
+            HNC.Pause.HncPause.HostHint = "";
+            Console.WriteLine("[Sequencer] 从快照回档：回到准备大厅");
+            HNC.Teams.TeamPlayer.ResetIdentities();
+            ScopePatches.MyPrivateIdentities.Clear();
+            if (ClientLobby.Active) ClientLobby.RejoinForRestore();   // 还在大厅界面
+            else ClientLobby.ReturnToLobby();
+        };
+        HNC.Sequencer.SequencerScope.RegisterActions();
 
         // P0-1：此时所有插件已加载，给 PF/第三方程序集里的 Condition 补 scope 门控
         if (_harmony != null)

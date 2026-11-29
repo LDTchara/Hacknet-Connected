@@ -51,8 +51,12 @@ internal static class GameUpdatePatch
         ClientTeams.Update();
         ClientNodeSync.Update();
         HNC.Flags.FlagSync.Update();
+        HNC.Factions.FactionSync.Update();
+        HNC.Sequencer.SequencerScope.Update();
+        SaveStamps.Update();
         ClientSync.Update();
         PlayerMail.Update();
+        HNC.IrcChat.MentionRings.Update();
     }
 }
 
@@ -98,5 +102,8 @@ internal static class PlayerPtrFilterPatch
                 s = s.Replace(kv.Key, kv.Value);
             }
         }
+
+        // 4) 其他玩家的 IP 占位符 → 他的玩家节点 IP（所有人都替换）
+        HNC.Players.IpPlaceholders.Apply(ref s);
     }
 }

@@ -21,5 +21,13 @@ internal static class ServerFlags
             return fn?.IsPrivate == true || s.RootScope?.IsPrivate == true;
         };
         FlagSync.PatchStoryContexts(harmony);
+
+        // 阵营 rank 全局同步（补丁由 PatchAll 打，这里只接收发）
+        HNC.Factions.FactionSync.IsOnline = FlagSync.IsOnline;
+        HNC.Factions.FactionSync.Send = ServerManager.SendToConsole;
+
+        // Sequencer 效果广播
+        HNC.Sequencer.SequencerScope.IsOnline = FlagSync.IsOnline;
+        HNC.Sequencer.SequencerScope.Send = ServerManager.SendToConsole;
     }
 }

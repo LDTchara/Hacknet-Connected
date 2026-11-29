@@ -30,7 +30,7 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 
 ### [~] 1. PF Condition 的 scope 门控缺失（代码已写，待运行时验证）
 
-> **2026-11-23 笔记**：`ScopeGatePatches.PatchExternalConditions(Harmony)` 在 `ClientPluginMain.PostLoad` 里扫描 Hacknet.dll 以外所有程序集，对声明了 `Check(object)` 的 `SerializableCondition` 子类手动打 `ScopeGatePrefix`。不能放进 `TargetMethods()`，因为 PatchAll 时其它插件还没加载。当前环境没有 dotnet，**未编译**。
+> **2026-11-23 笔记**：`ScopeGatePatches.PatchExternalConditions(Harmony)` 在 `ClientPluginMain.PostLoad` 里扫描 Hacknet.dll 以外所有程序集，对声明了 `Check(object)` 的 `SerializableCondition` 子类手动打 `ScopeGatePrefix`。不能放进 `TargetMethods()`，因为 PatchAll 时其它插件还没加载。编译通过。
 
 - **问题**：`PathfinderCondition : SerializableCondition` 定义在 PF 程序集（`PathfinderAPI/Action/PathfinderCondition.cs:8`），不在枚举范围；也没有单独 patch 它的 `Check`。
 - **表现**：scope 属性经 `ActionsLoader.ReadCondition` 的 postfix **能注册进去**，但 `Check` 时无人查 → 门控静默失效。作者会误以为是自己的写法有问题。
@@ -38,7 +38,7 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 - **建议**：单独 patch `PathfinderCondition` 的具体子类 `Check(object)`，或在 `ConditionManager` 的加载/求值路径上加统一门控。
 - **验收**：写一个最小扩展，自定义 condition 带 `players="p2"`，在 p1 客户端确认不触发。
 
-### [~] 2. PF Condition 的序列化丢失（代码已写，未编译）
+### [~] 2. PF Condition 的序列化丢失（代码已写，编译通过，未实测）
 
 > **笔记**：已在 Client/Server 两侧补 `PathfinderCondition.GetSaveElement` postfix。局限：若子类重写 `GetSaveElement` 且不调用 base，postfix 不会触发（`PathfinderAction` 现有补丁同样有此局限）。
 
@@ -47,7 +47,7 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 - **建议**：对称补一个 postfix，逻辑同 `GetSaveElementPostfix`。
 - **验收**：带 scope 的 PF condition 存盘后重新加载，属性仍在。
 
-### [~] 3. 原版 Condition 的序列化丢失（代码已写，未编译）
+### [~] 3. 原版 Condition 的序列化丢失（代码已写，编译通过，未实测）
 
 > **笔记**：已在 Client/Server 两侧补 `SerializableCondition.GetSaveString` postfix，写法与 Action 版一致。
 
@@ -60,8 +60,10 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 
 ## P1 — 功能缺口，两侧不对称
 
-### [~] 4. Faction Action 无门控（代码已写，未编译）
+### [~] 4. Faction Action 无门控（代码已写，编译通过，未实测）
 
+> **2026-11-28**：服务端加了同样的 `ServerPlugin/Scope/ScopeFactionPatches.cs`，在 PostLoad 里应用，所以服务端主机当玩家时也会门控。
+>
 > **笔记**：新增 `ClientPlugin/Scope/ScopeFactionPatches.cs`，PostLoad 里手动补丁 internal 类 `CustomFactionAction` 的 Deserialize（先幂等定位到 `<Action>` 再读 players/group）、Trigger（复用 ScopeGatePrefix）、GetSaveString。下面三个附带问题（一次性消费、只能正向 Flag、rank 共享）未处理。
 
 - **问题**：`CustomFactionAction` 是 **`internal class`，不是 `SerializableAction` 子类**（`Hacknet.Factions/CustomFactionAction.cs`），触发路径是 `CustomFaction.CheckForAllCustomActionsToRun()` → `customFactionAction.Trigger(oS)`（`Hacknet.Factions/CustomFaction.cs:27-53`）。HNC 侧无任何 patch 触及。
@@ -88,9 +90,15 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 - **问题**：服务端 patch 了 `RunnableConditionalActions.Update`（`ServerPlugin/Scope/ScopePatches.cs:192`），客户端没有。
 - **建议**：确认 DLC ConditionalAction 执行循环是否需要客户端侧拦截；若需要则补齐，若不需要则同步注释说明。
 
-### [~] 7. PF Goal 无门控（代码已写，未编译）
+### [~] 7. PF Goal 无门控（代码已写，编译通过，未实测）
 
 > **笔记**：`PatchExternalConditions` 已泛化为 `PatchExternalGates`，同时扫描 `MisisonGoal.isComplete(List<string>)`，覆盖 `PathfinderGoal` 子类。
+>
+> **2026-11-28**：实现挪到 `Shared/Scope/ScopeHost.cs`，两边共用。
+> - 服务端也在 PostLoad 里调用（以前只有客户端）。
+> - 新增扫描 `SerializableAction.Trigger(object)`：以前第三方 mod 自定义的非延时 `PathfinderAction` 完全没门控。
+> - 已被门控的方法会跳过，不会重复补丁。
+> - 同一套门控通过 `HNC.Scope.HncScope` 开放给自定义 mod，见 README.ScopeApi.md。
 
 - **问题**：gate 只枚举 `MisisonGoal` 子类；PF 的 `PathfinderGoal` 是另一个基类，同样在 PF 程序集内。
 - **建议**：参照 P0-1 的处理方式。
@@ -99,7 +107,13 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 
 ## P2 — 新特性 / 依赖设计拍板
 
-### [ ] 8. Faction rank（`playerValue`）状态同步
+### [~] 8. Faction rank（`playerValue`）状态同步
+
+> **2026-11-28**：已做成全局共享。
+> - 增量经终端累加，再广播给所有人。
+> - 对齐时走 `addValue`，阈值和 CustomFaction 动作照常触发。
+> - 直接写 `playerValue` 的改动不同步。
+> - 详见 README.Factions.md。编译通过，未实测。
 
 - **现状**：HNC 只有**事件检测**——`ServerClientEventsMod/Events/PlayerFactionEvent.cs` 定义 `Joined/Left/Changed/ValueAdded` 并广播，**没有 rank 状态同步逻辑**。检测不等于同步。
 - **阻塞**：共享 rank vs 独立 rank 在 `ReadMe/09-待讨论.md` 标为"未拍板"。
@@ -126,12 +140,20 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 - **文档要求**：`ReadMe/03-模组兼容.md` 给 KE CustomTrial / PhaseSwift 预留的第三方模组状态同步接口。
 - **现状**：工作集内 grep 无定义。
 
-### [ ] 13. Sequencer 未适配
+### [~] 13. Sequencer 部分适配
 
 - **文档要求**：`ReadMe/03-模组兼容.md` 明确"共享效果（删节点、崩溃）需广播"。
-- **现状**：HNC 侧对 `SequencerExe` / `ExtensionSequencerExe` 零引用。
+- **已做**：`Shared/Sequencer/SequencerScope.cs`。
+  - `ExtensionInfo.xml` 的 Sequencer 四个元素支持 `players` / `group`，每个玩家用匹配自己的那份。
+  - 不属于自己的 Sequencer 会直接关闭。
+  - 客户端和服务端主机都生效。
+  - 说明见 README.ScopeSystem.md 1.2.1。
+- **2026-11-29**：多人一起启动、自定义 Sequencer（flag 管理）、进行中禁止退出、快照回档已写，见 README.Sequencer.md。scope 的 `players` 支持多个角色。编译通过，未实测。
+- **2026-11-28**：效果广播已做。激活者那份启动动作文件会转给所有人执行，每个动作按自己的 scope 门控，默认 PUBLIC。编译通过，未实测。
 
-### [ ] 14. HackScript 内容层隔离
+### [~] 14. HackScript 内容层隔离
+
+> **2026-11-28**：已支持逐条命令的 scope，写法是 `命令 $#%#${p1}` / `${heist:1}` / `${players="1" group="heist"}`，不写就是 PUBLIC。实现在 `Shared/Scope/HackScriptScope.cs`，说明见 README.ScopeSystem.md 1.2.2。编译通过，未实测。
 
 - **已覆盖**：`SALaunchHackScript : SerializableAction` 的 `Trigger(object)` 会被枚举，`Delay > 0` 的分支经 `DelayableActionSystem.AddAction` 回调的仍是同一个 `Trigger`，**门控生效**。
 - **缺口**：`HackerScriptExecuter.runScript(Filepath, ...)` 执行的 `.hackscript` 文件内部指令序列不经过任何 scope 机制，无法按玩家区分。HNC 侧对 `HackerScriptExecuter` 的引用数为 0。
@@ -146,7 +168,7 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 
 ## 附录 A — 配置层已发现缺陷（来自配置文件分析）
 
-- [~] **`ClientProfiles.ini` 的 `ExtensionName` 写出丢失**（已修：`Save()` 现在写出 `ExtensionName`，未编译）：`ClientProfileStorage.Save()` 只拼 `ip`/`Port`/`WorldSeed`/`ChildSeedCounter`，读取时解析但写出遗漏 → 界面保存一次就丢。
+- [~] **`ClientProfiles.ini` 的 `ExtensionName` 写出丢失**（已修：`Save()` 现在写出 `ExtensionName`，编译通过）：`ClientProfileStorage.Save()` 只拼 `ip`/`Port`/`WorldSeed`/`ChildSeedCounter`，读取时解析但写出遗漏 → 界面保存一次就丢。
 - [ ] **`OnlineSaves` 双基准**：`ClientProfiles.ini` 基于 `Environment.CurrentDirectory`，`PlayerData.xml` 基于 `AppDomain.BaseDirectory`；正常游戏目录下相同，换工作目录启动会分裂。
 - [ ] **`{ServerName}_Profile.xml` 形同虚设**：`ServerProfile.GetStoragePath` 无调用点，样例为空文件；要么实现要么移除约定。
 - [ ] **`Port` 类型不一致**：`Storages.ini` 的 `ServerProfile.Port` 是 `string`，`ClientProfiles.ini` 的 `AvailableServer.Port` 是 `int`。
@@ -155,7 +177,7 @@ Mission 层（客户端 `ClientPlugin/Scope/ScopeMissionPatches.cs`）：根元�
 
 ## 附录 B — 其他已确认的不一致
 
-- [~] **`PrivateMissionManager.TrySelect` 中的 PTR 更新循环为空**（已修：选定后把该 slot 的 Curr→Org 写入 `PlayerConfigLoader.CurrToOrgMappings`，由 `PlayerPtrFilterPatch` 在 filter 前替换；未编译，需实测。注意：只对本人 slot 生效，别人 slot 的占位符仍依赖 `PrivateMappings`）：`ClientPlugin/Missions/PrivateMissionManager.cs` 内 `myPtrs` 的 `foreach` 只有注释、没有实际写入映射 → 支线角色选定后 `#M-P1NAME#` 的动态解析可能未生效，需实测确认。
+- [x] （已作废：`PrivateMissionManager` 随 `selectplayer` 一起移除）**`PrivateMissionManager.TrySelect` 中的 PTR 更新循环为空**（已修：选定后把该 slot 的 Curr→Org 写入 `PlayerConfigLoader.CurrToOrgMappings`，由 `PlayerPtrFilterPatch` 在 filter 前替换；未编译，需实测。注意：只对本人 slot 生效，别人 slot 的占位符仍依赖 `PrivateMappings`）：`ClientPlugin/Missions/PrivateMissionManager.cs` 内 `myPtrs` 的 `foreach` 只有注释、没有实际写入映射 → 支线角色选定后 `#M-P1NAME#` 的动态解析可能未生效，需实测确认。
 - [x] **`SeedSyncGlobal/README.md` 与实现不符**（已按 v2.1.0 重写）：README 描述的是"全局模式 + 临时种子 0"的旧逻辑，代码（v2.1.0）实际从桌面 `.seed` 文件读取种子。
 - [ ] **属性体系文档与实现分叉**：设计文档统一用 `isPublic`/`filter`，实现统一用 `players`/`group`，需统一措辞以免误导扩展作者。
 

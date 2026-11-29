@@ -36,6 +36,31 @@ internal static class PauseManager
 
     private static string _lastBroadcast = PauseProtocol.EncodeState(false, "");
 
+    /// <summary>其它功能要求的临时暂停（例如 Sequencer 拍快照）：原因 → 提示文字</summary>
+    private static readonly Dictionary<string, string> _holds = new(StringComparer.Ordinal);
+
+    /// <summary>临时暂停的 key：等服务端游戏重新连上</summary>
+    public const string HostHold = "host";
+
+    /// <summary>服务端游戏重新连上：把现在的暂停状态发给它（断开期间的变化它没收到）</summary>
+    public static void SendStateToMod()
+    {
+        string s;
+        lock (_lock) s = _lastBroadcast;
+        _ = Program.SendToModFireForget(s);
+    }
+
+    /// <summary>设置 / 解除一个临时暂停（text 为 null 解除）</summary>
+    public static void SetHold(string key, string? text)
+    {
+        lock (_lock)
+        {
+            if (text == null) { if (!_holds.Remove(key)) return; }
+            else _holds[key] = text;
+            BroadcastIfChanged();
+        }
+    }
+
     /// <summary>每次 start 开放大厅时清空</summary>
     public static void Reset()
     {
@@ -44,13 +69,14 @@ internal static class PauseManager
             _manual = false;
             _waiting.Clear();
             _abandoned.Clear();
+            _holds.Clear();
             _lastBroadcast = PauseProtocol.EncodeState(false, "");
         }
     }
 
     public static bool IsPaused
     {
-        get { lock (_lock) return _manual || _waiting.Count > 0; }
+        get { lock (_lock) return _manual || _waiting.Count > 0 || _holds.Count > 0; }
     }
 
     // ═══════════════════════════════════════════════ 心跳 / 断线（LiteNetLib 线程）
@@ -149,6 +175,7 @@ internal static class PauseManager
                 Console.WriteLine($"[暂停] 强制继续，不再等待: {string.Join(", ", _waiting.Keys)}");
             _waiting.Clear();
             _manual = false;
+            _holds.Remove(HostHold);   // 不等服务端游戏了
             BroadcastIfChanged();
         }
     }
@@ -187,13 +214,14 @@ internal static class PauseManager
         if (_manual) lines.Add("Paused by the server.");
         if (_waiting.Count > 0)
             lines.Add("Waiting for " + string.Join(", ", _waiting.Select(kv => $"P{kv.Value} {kv.Key}")) + " to reconnect...");
+        lines.AddRange(_holds.Values);
         return string.Join("  ", lines);
     }
 
     /// <summary>状态有变化才广播（必须在 _lock 内调用）</summary>
     private static void BroadcastIfChanged()
     {
-        string s = PauseProtocol.EncodeState(_manual || _waiting.Count > 0, Describe());
+        string s = PauseProtocol.EncodeState(_manual || _waiting.Count > 0 || _holds.Count > 0, Describe());
         if (s == _lastBroadcast) return;
         _lastBroadcast = s;
 

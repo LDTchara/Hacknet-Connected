@@ -15,6 +15,48 @@ internal static class ServerPause
     private const Keys PauseKey = Keys.F8;
     private const Keys ResumeKey = Keys.F9;
 
+    // ── 与终端断开：冻结本机等重连 ──
+    private const Keys OfflineKey = Keys.F10;
+    private const string OfflineHint = "F10: stop waiting and continue offline";
+    private static bool _linkLost;
+    private static DateTime _linkLostAt;
+    private static bool _offline;
+    private static bool _offlineWasDown;
+
+    /// <summary>游戏中与终端断开：冻结本机（客户端那边由终端全员暂停），自动重连后解除；等太久可以 F10 离线继续</summary>
+    private static void UpdateLink()
+    {
+        bool lost = ServerManager.IsActive && ServerManager.IsServerMode && HncPause.GameRunning() && !ServerManager.IsConnected;
+        bool down = Keyboard.GetState().IsKeyDown(OfflineKey);
+        if (lost)
+        {
+            if (!_linkLost)
+            {
+                _linkLost = true;
+                _offline = false;
+                _linkLostAt = DateTime.UtcNow;
+                HncPause.Set(HncPause.ReasonNet, "Lost connection to the server console. Reconnecting...");
+            }
+            else if (!_offline && (DateTime.UtcNow - _linkLostAt).TotalSeconds > 10)
+            {
+                if (HncPause.HostHint != OfflineHint) HncPause.HostHint = OfflineHint;
+                if (down && !_offlineWasDown && Game1.getSingleton()?.IsActive == true)
+                {
+                    _offline = true;
+                    HncPause.ClearAll();
+                    HncPause.HostHint = "";
+                }
+            }
+        }
+        else if (_linkLost)
+        {
+            _linkLost = false;
+            HncPause.Clear(HncPause.ReasonNet);
+            if (HncPause.HostHint == OfflineHint) HncPause.HostHint = "";
+        }
+        _offlineWasDown = down;
+    }
+
     private static bool _pauseWasDown;
     private static bool _resumeWasDown;
 
@@ -38,6 +80,7 @@ internal static class ServerPause
     /// <summary>每帧：主机快捷键（只在游戏中、窗口有焦点时）</summary>
     public static void Update()
     {
+        UpdateLink();
         var kb = Keyboard.GetState();
         bool pauseDown = kb.IsKeyDown(PauseKey);
         bool resumeDown = kb.IsKeyDown(ResumeKey);

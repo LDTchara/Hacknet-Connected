@@ -50,13 +50,13 @@ internal static class ServerPtrPatch
         {
             // ── 1. 读 Config.tmp 获取服务端角色名 ──
             string configPath = Path.Combine(extPath, "Config.tmp");
-            if (!File.Exists(configPath))
+            if (!HNC.Lobby.RoleConfig.Exists(configPath))
             {
                 Console.WriteLine("[ServerPtrPatch] 未找到 Config.tmp，跳过服务端 PTR 映射");
                 return;
             }
 
-            string role = File.ReadAllText(configPath).Trim()
+            string role = HNC.Lobby.RoleConfig.ReadAllText(configPath).Trim()
                 .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .FirstOrDefault()?.Trim().TrimEnd(';') ?? "";
             if (string.IsNullOrWhiteSpace(role))
@@ -153,10 +153,10 @@ internal static class ServerPtrPatch
 
         try
         {
-            if (!File.Exists(configPath)) return;
+            if (!HNC.Lobby.RoleConfig.Exists(configPath)) return;
 
             bool inG = false, inP = false;
-            foreach (var rawLine in File.ReadAllLines(configPath))
+            foreach (var rawLine in HNC.Lobby.RoleConfig.ReadAllLines(configPath))
             {
                 var line = rawLine.Trim().TrimEnd(';');
                 if (line.StartsWith("@G")) { inG = true; inP = false; continue; }
@@ -207,6 +207,7 @@ internal static class ServerPtrPatch
             var doc = XDocument.Load(playersXmlPath);
             var root = doc.Root;
             if (root == null) return;
+            HNC.Players.IpPlaceholders.LoadMain(root);   // IP 占位符：所有人都替换
 
             var globle = root.Element("PlayerToReplacements")?.Element("Globle");
             if (globle != null)
@@ -303,5 +304,8 @@ internal static class ServerPtrFilterPatch
                 s = s.Replace(kv.Key, kv.Value);
             }
         }
+
+        // 4) 其他玩家的 IP 占位符 → 他的玩家节点 IP（所有人都替换）
+        HNC.Players.IpPlaceholders.Apply(ref s);
     }
 }

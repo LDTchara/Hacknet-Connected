@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Hacknet;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -70,7 +71,7 @@ internal static class LobbyUi
         Fill(new Rectangle(area.X, (int)y - 4, area.Width, 1), Color.Gray * 0.5f);
 
         // 服务端主机
-        Text(font, "[SERVER] " + state.HostName, area.X + 8, y, Color.White);
+        Text(font, "[SERVER] " + state.HostName + (state.HostRole.Length > 0 ? $"  as {state.HostRole}" : ""), area.X + 8, y, Color.White);
         DrawStatus(font, statusX, y, showReady, state.HostReady, state.Phase);
         y += RowHeight;
 
@@ -86,7 +87,8 @@ internal static class LobbyUi
             if (m.PlayerId == selfPlayerId)
                 Fill(row, Color.White * 0.06f);
 
-            string label = $"[P{m.PlayerId}] {m.Name}" + (m.PlayerId == selfPlayerId ? "  (you)" : "");
+            string label = $"[P{m.PlayerId}] {m.Name}" + (m.Role.Length > 0 ? $"  as {m.Role}" : (state.Roles.Count > 0 ? "  (no role)" : "")) +
+                           (m.PlayerId == selfPlayerId ? "  (you)" : "");
             Text(font, label, area.X + 8, y, Color.White);
             DrawStatus(font, statusX, y, showReady, m.Ready, state.Phase);
             rowExtra?.Invoke(m, row);
@@ -103,6 +105,41 @@ internal static class LobbyUi
             Text(font, "STARTING", x, y, Color.Yellow);
         else if (phase == LobbyPhase.InGame)
             Text(font, "IN GAME", x, y, Color.LightBlue);
+    }
+
+    /// <summary>
+    /// 主线角色选择行："Role:" 后面每个角色一个按钮（自动换行）。被别人占的角色显示占用者、点了无效；
+    /// 自己的角色高亮。allowNone = 显示 "None" 按钮（主机可以不选）。返回下方的 y。扩展没定义角色时什么都不画。
+    /// </summary>
+    public static float DrawRolePicker(LobbyState state, Rectangle area, int myId, string myRole, int idBase,
+        bool enabled, bool allowNone, Action<string> pick)
+    {
+        if (state.Roles.Count == 0) return area.Y;
+        var font = GuiData.tinyfont;
+        Text(GuiData.smallfont, myRole.Length > 0 ? $"Role: {myRole}" : "Role: choose one", area.X, area.Y,
+            myRole.Length > 0 ? Color.LightGreen : Color.Yellow);
+
+        int x = area.X, y = area.Y + 26, bw = 120, bh = 24;
+        var options = state.Roles.Select(r => (Role: r, Label: r)).ToList();
+        if (allowNone) options.Add(("", "None"));
+
+        for (int i = 0; i < options.Count; i++)
+        {
+            var (role, label) = options[i];
+            int? taker = state.RoleTakenBy(role);
+            bool mine = role.Length > 0 ? taker == myId : myRole.Length == 0;
+            bool takenByOther = taker != null && taker != myId;
+            string text = takenByOther
+                ? $"{label}: {(taker == 0 ? state.HostName : state.Members.FirstOrDefault(m => m.PlayerId == taker)?.Name)}"
+                : label;
+            Color color = mine ? Color.LightGreen : takenByOther || !enabled ? Color.DimGray : Color.LightBlue;
+
+            if (x + bw > area.Right) { x = area.X; y += bh + 6; }
+            if (Hacknet.Gui.Button.doButton(idBase + i, x, y, bw, bh, Clean(text), color) && enabled && !takenByOther && !mine)
+                pick(role);
+            x += bw + 6;
+        }
+        return y + bh + 8;
     }
 
     /// <summary>屏幕中央的对话框底板（深色底 + 边框），返回框的矩形</summary>

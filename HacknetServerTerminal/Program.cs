@@ -27,7 +27,7 @@ internal class Program
     public static string DebugPipeStatus()
     {
         if (_pipe == null) return "PIPE=NULL (未创建，请重启终端)";
-        if (!_pipe.IsConnected) return "PIPE=已断开 (游戏进程可能已关闭，重启游戏+终端)";
+        if (!_pipe.IsConnected) return "PIPE=已断开 (等待服务端游戏重新连接：重开游戏后在扩展页点 [Start Server])";
         if (_pipeWriter == null) return "PIPE=已连接但未完成握手 (需要按Y确认)";
         return "PIPE=已连接+已握手 OK";
     }
@@ -183,15 +183,18 @@ internal class Program
     /// </summary>
     public static async Task<string> SendToMod(string msg, bool expectReply = true)
     {
-        if (_pipeWriter == null || _pipeReader == null)
+        var writer = _pipeWriter;
+        if (writer == null || _pipeReader == null)
             return "ERROR:NotConnected";
 
         _pipeBusy.Set();
+        // 和 SendToModFireForget 共用写信号量，避免两处同时写同一个管道
+        await _pipeWriteSemaphore.WaitAsync();
 
         try
         {
-            await _pipeWriter.WriteLineAsync(msg);
-            await _pipeWriter.FlushAsync();
+            await writer.WriteLineAsync(msg);
+            await writer.FlushAsync();
 
             // 不再从 _pipeReader 读 — PipeListenLoop 会处理所有回复。
             // 短暂等待让 PipeListenLoop 有机会读到 ACK。
@@ -204,6 +207,7 @@ internal class Program
         }
         finally
         {
+            _pipeWriteSemaphore.Release();
             _pipeBusy.Reset();
         }
     }
@@ -214,11 +218,7 @@ internal class Program
         Console.WriteLine("=== Hacknet Server Console ===");
         Console.WriteLine();
 
-        _pipe = new NamedPipeServerStream(
-            "HacknetServerPipe", PipeDirection.InOut,
-            maxNumberOfServerInstances: 1,
-            PipeTransmissionMode.Message,
-            PipeOptions.Asynchronous);
+        _pipe = NewPipe();
 
         Console.Write("Waiting for game mod...");
 
@@ -254,7 +254,8 @@ internal class Program
             _pipeCts = new CancellationTokenSource();
             LogToDesktop("INIT", "Pipe connected, entering command mode");
 
-            _ = Task.Run(() => PipeListenLoop(_pipeCts.Token));
+            var token = _pipeCts.Token;
+            _ = Task.Run(() => PipeSupervisor(token));
 
             // 网络监听不在这里开：login 后 start 时按服务器配置的 Port 开始监听（同时开放准备大厅）
             Console.WriteLine("登录服务器（login）后输入 start，按配置的端口开始监听并开放大厅。");
@@ -270,6 +271,67 @@ internal class Program
 
         _pipeCts?.Cancel();
         NetworkManager.Stop();
+    }
+
+    private static NamedPipeServerStream NewPipe() => new(
+        "HacknetServerPipe", PipeDirection.InOut,
+        maxNumberOfServerInstances: 1,
+        PipeTransmissionMode.Message,
+        PipeOptions.Asynchronous);
+
+    private static void ClosePipe()
+    {
+        _pipeWriter = null;
+        _pipeReader = null;
+        var p = _pipe;
+        _pipe = null;
+        try { p?.Dispose(); } catch { }
+    }
+
+    /// <summary>
+    /// 管道看护：读消息直到断开，然后重新监听，等服务端游戏重新连上（同一个进程自动重连，
+    /// 或游戏重开后点 [Start Server]）。重连不再要求按 Y（第一次已经确认过）。
+    /// </summary>
+    private static async Task PipeSupervisor(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            await PipeListenLoop(ct);
+            if (ct.IsCancellationRequested) return;
+
+            ClosePipe();
+            try { LobbyManager.OnModGone(); }
+            catch (Exception goneEx) { Console.WriteLine($"[Pipe] 处理断开失败: {goneEx.Message}"); }
+            Console.WriteLine("[Pipe] 与服务端游戏断开，等待它重新连接...");
+
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    var pipe = NewPipe();
+                    _pipe = pipe;
+                    await pipe.WaitForConnectionAsync(ct);
+                    var reader = new StreamReader(pipe);
+                    var writer = new StreamWriter(pipe) { AutoFlush = true };
+                    string? hello = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(10), ct);
+                    if (hello != "HELLO") throw new IOException("握手失败: " + hello);
+                    await writer.WriteLineAsync("OK");
+
+                    while (_deferredEventQueue.TryDequeue(out _)) { }   // 断开前没发出去的已经过时
+                    _pipeReader = reader;
+                    _pipeWriter = writer;
+                    Console.WriteLine("[Pipe] 服务端游戏已重新连接");
+                    break;
+                }
+                catch (OperationCanceledException) { return; }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[Pipe] 重连失败: {ex.Message}");
+                    ClosePipe();
+                    try { await Task.Delay(1000, ct); } catch (OperationCanceledException) { return; }
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -303,6 +365,30 @@ internal class Program
                     continue;
                 }
 
+                // ── 扩展文件清单：服务端开放大厅后算好的 ──
+                if (msg.StartsWith(HNC.Integrity.IntegrityProtocol.Prefix))
+                {
+                    try { ExtIntegrity.OnModMessage(msg); }
+                    catch (Exception extEx) { Console.WriteLine($"[Pipe] 扩展文件清单处理失败（非致命）: {extEx.Message}"); }
+                    continue;
+                }
+
+                // ── Sequencer 效果广播：主机激活了 Sequencer ──
+                if (msg.StartsWith(HNC.Sequencer.SequencerProtocol.Prefix))
+                {
+                    try { SequencerRelay.OnModMessage(msg); }
+                    catch (Exception seqEx) { Console.WriteLine($"[Pipe] Sequencer 广播失败（非致命）: {seqEx.Message}"); }
+                    continue;
+                }
+
+                // ── 阵营 rank：主机本机的加分 ──
+                if (msg.StartsWith(HNC.Factions.FactionProtocol.Prefix))
+                {
+                    try { FactionRelay.OnModMessage(msg); }
+                    catch (Exception factionEx) { Console.WriteLine($"[Pipe] 阵营值处理失败（非致命）: {factionEx.Message}"); }
+                    continue;
+                }
+
                 // ── 全局 flag：主机剧情里增删的 ──
                 if (msg.StartsWith(HNC.Flags.FlagProtocol.Prefix))
                 {
@@ -330,6 +416,14 @@ internal class Program
                 {
                     try { LobbyManager.OnPhases(msg); }
                     catch (Exception phaseEx) { Console.WriteLine($"[Pipe] 阶段消息处理失败（非致命）: {phaseEx.Message}"); }
+                    continue;
+                }
+
+                // ── 管道刚连上：服务端游戏报告自己的状态 ──
+                if (msg.StartsWith(HNC.Lobby.LobbyProtocol.HostState))
+                {
+                    try { LobbyManager.OnHostState(msg); }
+                    catch (Exception hostEx) { Console.WriteLine($"[Pipe] 处理主机状态失败: {hostEx.Message}"); }
                     continue;
                 }
 

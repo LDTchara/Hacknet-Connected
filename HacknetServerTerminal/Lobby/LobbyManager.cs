@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using HNC.Lobby;
 using LiteNetLib;
@@ -32,6 +33,20 @@ internal static class LobbyManager
 
     /// <summary>大厅所属的服务器名（玩家数据按服务器分文件）</summary>
     private static string _serverName = "";
+
+    /// <summary>当前开放的服务器名（存档按服务器分目录存）</summary>
+    internal static string ServerName => _serverName;
+
+    /// <summary>服务端进入游戏的时限：超时就撤回大厅（大扩展加载慢，留足时间）</summary>
+    private const int LaunchTimeoutSeconds = 120;
+
+    /// <summary>本次开局的编号（超时计时器用来判断是不是同一次开局）</summary>
+    private static int _launchId;
+
+    /// <summary>开局被撤回过：之后服务端如果还是进了游戏（只是慢），照样接受它的"准备完毕"</summary>
+    private static bool _launchAborted;
+
+    private static System.Threading.Timer? _launchTimer;
 
     /// <summary>正在询问"人数不足是否强制开始"时记下当时的人数；-1 = 没在询问</summary>
     private static int _promptCount = -1;
@@ -66,6 +81,8 @@ internal static class LobbyManager
             _state.Phase = LobbyPhase.Lobby;
             _state.Capacity = Math.Max(0, profile.PlayersCount);
             _state.HostReady = false;
+            _state.HostRole = "";
+            _state.Roles.Clear();
             _state.HostName = profile.HostAccountName;
             _state.Members.Clear();
             _byPeer.Clear();
@@ -77,7 +94,11 @@ internal static class LobbyManager
             _phasesMsg = HNC.Pause.PauseProtocol.Phases;
             PauseManager.Reset();
             TeamManager.Open(profile.ServerName);
+            LoadRoles();
             FlagRelay.Open(profile.ServerName);
+            FactionRelay.Open(profile.ServerName);
+            ExtIntegrity.Reset();
+            SequencerRelay.Reset();
 
             SendToMod($"{LobbyProtocol.Open}{_state.Capacity}:{LobbyProtocol.ToB64(profile.ServerName)}");
             SendToMod(_state.Encode());
@@ -96,11 +117,15 @@ internal static class LobbyManager
     {
         if (msg.StartsWith(LobbyProtocol.Join, StringComparison.Ordinal))
         {
-            // LOBBY_JOIN:{b64 账户名}[:resume]——resume = 游戏中掉线后原地重连，不需要存档
+            // LOBBY_JOIN:{b64 账户名}:[resume]:[扩展文件摘要]:[b64 游戏内名字]——resume = 游戏中掉线后原地重连，不需要存档，也不做扩展校验
             var p = msg.Substring(LobbyProtocol.Join.Length).Split(':');
             string name = LobbyProtocol.FromB64(p[0]).Trim();
             bool resume = p.Length > 1 && p[1] == "resume";
-            HandleJoin(peer, name, resume);
+            string digest = p.Length > 2 ? p[2] : "";
+            // 扩展文件和服务端不一致：已发差异，不让加入
+            if (!resume && !string.IsNullOrWhiteSpace(name) && !ExtIntegrity.Verify(peer, name, digest)) return;
+            string gameName = p.Length > 3 ? LobbyProtocol.FromB64(p[3]).Trim() : "";
+            HandleJoin(peer, name, resume, gameName);
         }
         else if (msg == LobbyProtocol.Leave)
         {
@@ -121,6 +146,24 @@ internal static class LobbyManager
                 AddChat(m.PlayerId, m.Name, msg);
             }
         }
+        else if (msg.StartsWith(LobbyProtocol.Role, StringComparison.Ordinal))
+        {
+            string role = LobbyProtocol.FromB64(msg.Substring(LobbyProtocol.Role.Length)).Trim();
+            lock (_lock)
+            {
+                if (!_byPeer.TryGetValue(peer.Id, out var m)) return;
+                if (SetRole(m.PlayerId, m.Name, role, r => m.Role = r, m.Role, out string? why))
+                {
+                    m.Ready = false;   // 换角色后需要重新准备
+                    BroadcastState();
+                    Evaluate();
+                }
+                else if (why != null)
+                {
+                    NetworkManager.SendTo(peer, LobbyProtocol.EncodeChat(0, "Lobby", why));
+                }
+            }
+        }
         else if (msg.StartsWith(LobbyProtocol.Ready, StringComparison.Ordinal))
         {
             bool ready = msg.Substring(LobbyProtocol.Ready.Length) == "1";
@@ -128,6 +171,7 @@ internal static class LobbyManager
             {
                 if (_state.Phase != LobbyPhase.Lobby) return;
                 if (!_byPeer.TryGetValue(peer.Id, out var m) || m.Ready == ready) return;
+                if (ready && _state.Roles.Count > 0 && m.Role.Length == 0) return;   // 先选角色才能准备
                 m.Ready = ready;
                 Console.WriteLine($"[大厅] {m.Name}(P{m.PlayerId}) {(ready ? "已准备" : "取消准备")}");
                 BroadcastState();
@@ -136,7 +180,7 @@ internal static class LobbyManager
         }
     }
 
-    private static void HandleJoin(NetPeer peer, string name, bool resume)
+    private static void HandleJoin(NetPeer peer, string name, bool resume, string gameName)
     {
         if (string.IsNullOrWhiteSpace(name)) return;
 
@@ -181,7 +225,10 @@ internal static class LobbyManager
             // 确定玩家身份：PlayerId、存档（HAS_SAVE/NO_SAVE + 存档传输）、WELCOME、玩家列表
             var info = ServerNetListener.CompleteIdentity(peer, name, _serverName, sendSave: !resume);
 
-            var member = new LobbyMember { PlayerId = info.PlayerId, Name = name, Ready = false };
+            var member = new LobbyMember { PlayerId = info.PlayerId, Name = name, Ready = false, GameName = gameName };
+            // 之前选过的角色自动拿回（世界和存档是按它生成的），前提是没被别人占着
+            if (_reservedRoles.TryGetValue(name, out var reserved) && _state.RoleTakenBy(reserved) == null)
+                member.Role = reserved;
             _state.Members.Add(member);
             _byPeer[peer.Id] = member;
             _peers[peer.Id] = peer;
@@ -198,6 +245,8 @@ internal static class LobbyManager
             // 已开始的组队任务：补发支线身份分配；他是成员但还没接任务的补发 TEAM_START
             TeamManager.OnPlayerJoined(peer, member.PlayerId);
             FlagRelay.SendAllTo(peer);
+            FactionRelay.SendAllTo(peer);
+            SequencerRelay.SendAllTo(peer);
             Evaluate();
         }
     }
@@ -220,6 +269,39 @@ internal static class LobbyManager
     /// <summary>Pipe 读线程调用：处理服务端游戏发来的 LOBBY_* 消息</summary>
     public static void OnModMessage(string msg)
     {
+        if (msg.StartsWith(LobbyProtocol.Roles, StringComparison.Ordinal))
+        {
+            var roles = LobbyProtocol.FromB64(msg.Substring(LobbyProtocol.Roles.Length))
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(r => r.Trim()).Where(r => r.Length > 0).ToList();
+            lock (_lock)
+            {
+                _state.Roles = roles;
+                // 主机之前选过的角色自动拿回
+                if (_state.HostRole.Length == 0 && _reservedRoles.TryGetValue(_state.HostName, out var hr) && _state.RoleTakenBy(hr) == null)
+                    _state.HostRole = hr;
+                Console.WriteLine(roles.Count > 0 ? $"[大厅] 主线角色: {string.Join(", ", roles)}" : "[大厅] 扩展没有定义主线角色");
+                BroadcastState();
+            }
+            return;
+        }
+        if (msg.StartsWith(LobbyProtocol.Role, StringComparison.Ordinal))
+        {
+            string role = LobbyProtocol.FromB64(msg.Substring(LobbyProtocol.Role.Length)).Trim();
+            lock (_lock)
+            {
+                if (SetRole(0, _state.HostName, role, r => _state.HostRole = r, _state.HostRole, out string? why))
+                {
+                    _state.HostReady = false;
+                    BroadcastState();
+                    Evaluate();
+                }
+                else if (why != null)
+                {
+                    SendToMod(LobbyProtocol.EncodeChat(0, "Lobby", why));
+                }
+            }
+            return;
+        }
         if (msg.StartsWith(LobbyProtocol.Ready, StringComparison.Ordinal))
         {
             bool ready = msg.Substring(LobbyProtocol.Ready.Length) == "1";
@@ -260,13 +342,25 @@ internal static class LobbyManager
                 }
             }
         }
+        else if (msg.StartsWith(LobbyProtocol.LaunchFailed, StringComparison.Ordinal))
+        {
+            string why = LobbyProtocol.FromB64(msg.Substring(LobbyProtocol.LaunchFailed.Length));
+            lock (_lock) AbortLaunch($"服务端报告开局失败：{why}", notifyHost: false);
+        }
         else if (msg == LobbyProtocol.GameReady)
         {
             bool ready = false;
             lock (_lock)
             {
-                if (_state.Phase != LobbyPhase.Launching) return;
+                // 撤回之后服务端还是进了游戏（只是加载慢）：照样接受
+                bool late = _state.Phase == LobbyPhase.Lobby && _launchAborted;
+                if (_state.Phase != LobbyPhase.Launching && !late) return;
+                if (late) Console.WriteLine("[大厅] 服务端在撤回后仍然进入了游戏，按开局处理");
                 ready = true;
+                _launchAborted = false;
+                _launchTimer?.Dispose();
+                _launchTimer = null;
+                CancelPrompt();
                 _state.Phase = LobbyPhase.InGame;
                 Console.WriteLine($"[大厅] 服务端已准备完毕，通知 {_state.Count} 个客户端进入游戏");
                 BroadcastState();
@@ -278,6 +372,7 @@ internal static class LobbyManager
             {
                 TeamManager.OnHostReady();
                 FlagRelay.SendAllToHost();
+                FactionRelay.SendAllToHost();
             }
         }
     }
@@ -323,7 +418,7 @@ internal static class LobbyManager
     {
         if (_state.Phase != LobbyPhase.Lobby) return;
 
-        if (!_state.AllReady)
+        if (!_state.AllReady || !_state.RolesComplete)
         {
             CancelPrompt();
             return;
@@ -355,9 +450,243 @@ internal static class LobbyManager
     {
         _state.Phase = LobbyPhase.Launching;
         _promptCount = -1;
-        Console.WriteLine($"[大厅] {reason}，服务端开始进入游戏...");
+        _launchAborted = false;
+        Console.WriteLine($"[大厅] {reason}，服务端开始进入游戏...（{LaunchTimeoutSeconds} 秒内没进入就撤回大厅，也可以用 lobby reset）");
         SendToMod(_launchMsg);
         BroadcastState();
+
+        int id = ++_launchId;
+        _launchTimer?.Dispose();
+        _launchTimer = new System.Threading.Timer(_ =>
+        {
+            lock (_lock)
+            {
+                if (id == _launchId && _state.Phase == LobbyPhase.Launching)
+                    AbortLaunch($"服务端 {LaunchTimeoutSeconds} 秒内没有进入游戏", notifyHost: true);
+            }
+        }, null, LaunchTimeoutSeconds * 1000, System.Threading.Timeout.Infinite);
+    }
+
+    /// <summary>
+    /// 开局失败 / 超时 / 手动撤回：回到大厅，所有人取消准备，聊天里说明原因（必须在 _lock 内调用）。
+    /// notifyHost = 告诉服务端游戏（它自己报告的失败就不用再告诉它）。
+    /// </summary>
+    private static bool AbortLaunch(string reason, bool notifyHost)
+    {
+        if (_state.Phase != LobbyPhase.Launching) return false;
+
+        _state.Phase = LobbyPhase.Lobby;
+        _state.HostReady = false;
+        foreach (var m in _state.Members) m.Ready = false;
+        _promptCount = -1;
+        _launchAborted = true;
+        _launchTimer?.Dispose();
+        _launchTimer = null;
+
+        Console.WriteLine($"[大厅] 开局撤回：{reason}。回到大厅，所有人需要重新准备。");
+        if (notifyHost) SendToMod(LobbyProtocol.LaunchFailed + LobbyProtocol.ToB64(reason));
+        AddSystemChat("The server failed to start the game. Everyone is back in the lobby; press Ready again.");
+        BroadcastState();
+        return true;
+    }
+
+    /// <summary>
+    /// 从快照回档、或服务端游戏重开过：游戏中 → 回到大厅，所有人取消准备（服务端游戏和客户端各自退出游戏、回到大厅界面），
+    /// 全员暂停清空，聊天里说明。之后照常准备开局，服务端读的是快照存档。
+    /// </summary>
+    public static void ReturnToLobby(string chatText)
+    {
+        lock (_lock)
+        {
+            if (_state.Phase == LobbyPhase.Closed) return;
+            _state.Phase = LobbyPhase.Lobby;
+            _state.HostReady = false;
+            foreach (var m in _state.Members) m.Ready = false;
+            _promptCount = -1;
+            _launchAborted = false;
+            _launchTimer?.Dispose();
+            _launchTimer = null;
+            _phasesMsg = HNC.Pause.PauseProtocol.Phases;   // 阶段进度由服务端重新开局后按快照里的 flag 重报
+            PauseManager.Reset();
+            Console.WriteLine("[大厅] 回到大厅，所有人需要重新准备");
+            AddSystemChat(chatText);
+            BroadcastState();
+        }
+    }
+
+    /// <summary>终端命令 lobby reset：开局卡住时手动撤回大厅</summary>
+    public static bool ResetLaunch()
+    {
+        lock (_lock) return AbortLaunch("终端手动撤回（lobby reset）", notifyHost: true);
+    }
+
+    /// <summary>服务端游戏和终端的管道断开：正在开局就撤回（游戏多半已经关了或崩了）</summary>
+    public static void OnModGone()
+    {
+        bool inGame;
+        lock (_lock)
+        {
+            AbortLaunch("服务端游戏和终端断开了连接", notifyHost: false);
+            inGame = _state.Phase == LobbyPhase.InGame;
+            if (_state.Phase == LobbyPhase.Lobby && _state.HostReady)
+            {
+                _state.HostReady = false;
+                BroadcastState();
+            }
+        }
+        SequencerRelay.OnModGone();
+        if (inGame)
+        {
+            // 游戏中：全员暂停等它回来（不想等可以 resume）
+            PauseManager.SetHold(PauseManager.HostHold, "The server game disconnected. Waiting for it to come back...");
+            Console.WriteLine("[大厅] 游戏中与服务端游戏断开：全员暂停，等待它重新连接。");
+        }
+    }
+
+    /// <summary>服务端游戏的进程标识（区分"管道断了一下"和"游戏重开过"）</summary>
+    private static string _hostSession = "";
+
+    /// <summary>
+    /// 管道（重新）连上：HOST_STATE:{进程标识}:{0|1 在游戏中}。
+    /// 游戏中、同一个进程、还在这一局 → 原地继续，补发它可能错过的状态；
+    /// 游戏中但服务端游戏重开过 → 所有人存档后退回大厅，重新准备；在大厅 → 重新打开它的大厅界面。
+    /// </summary>
+    public static void OnHostState(string msg)
+    {
+        var p = msg.Substring(LobbyProtocol.HostState.Length).Split(':');
+        if (p.Length < 2) return;
+        bool inGame = p[1] == "1", same, resume = false, back = false;
+        lock (_lock)
+        {
+            same = p[0] == _hostSession;
+            _hostSession = p[0];
+            if (_state.Phase == LobbyPhase.InGame)
+            {
+                resume = same && inGame;
+                back = !resume;
+            }
+            else if (_state.Phase == LobbyPhase.Lobby)
+            {
+                // 撤回开局后游戏其实还在加载 / 已经进了游戏：只补发状态，不打断它
+                if (!(same && inGame)) SendToMod($"{LobbyProtocol.Open}{_state.Capacity}:{LobbyProtocol.ToB64(_serverName)}");
+                SendToMod(_state.Encode());
+            }
+        }
+
+        if (resume)
+        {
+            PauseManager.SetHold(PauseManager.HostHold, null);
+            lock (_lock) SendToMod(_state.Encode());
+            PauseManager.SendStateToMod();
+            TeamManager.OnHostReady();
+            FlagRelay.SendAllToHost();
+            FactionRelay.SendAllToHost();
+            SequencerRelay.SendAllToHost();
+            // HNC.Sync 全量、共享节点状态：和玩家刚加入时一样重发
+            foreach (var c in NetworkManager.GetAllClients())
+                if (c.Joined) SendToMod($"SYNC_JOIN:{c.PlayerId}");
+            Console.WriteLine("[大厅] 服务端游戏重新连上，原地继续");
+        }
+        else if (back)
+        {
+            bool hadSequencer = SequencerRelay.OnHostRestarted();
+            lock (_lock) SendToMod($"{LobbyProtocol.Open}{_state.Capacity}:{LobbyProtocol.ToB64(_serverName)}");
+            ReturnToLobby("The server game was restarted. Everyone is back in the lobby; press Ready to continue." +
+                          (hadSequencer ? " A sequencer was running: the server can type 'seq restore' in the terminal to go back to the snapshot." : ""));
+            foreach (var c in NetworkManager.GetAllClients())
+                if (c.Joined && c.Peer != null) NetworkManager.SendTo(c.Peer, LobbyProtocol.Return);
+            Console.WriteLine("[大厅] 服务端游戏重开过：所有人退回大厅" + (hadSequencer ? "。Sequencer 进行中，可以 seq restore 从快照回档" : ""));
+        }
+    }
+
+    // ═══════════════════════════════════════════════ 主线角色
+
+    /// <summary>玩家名 → 之前选过的角色（按服务器保存，重连 / 终端重开后自动拿回）</summary>
+    private static readonly Dictionary<string, string> _reservedRoles = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string RolesFile => Path.Combine("Storage", "Roles", $"{_serverName}.txt");
+
+    /// <summary>
+    /// 选 / 放弃角色（必须在 _lock 内调用）。成功返回 true；不允许时 why 为原因（不用提示时为 null）。
+    /// 规则：角色必须在可选列表里、不能和别人重复；开局后只有还没角色的人能选（中途加入），已有的不能换。
+    /// 开局前可以选别人之前保留的角色（那个人这次没来）；开局后保留的角色只留给原来的人。
+    /// </summary>
+    private static bool SetRole(int pid, string name, string role, Action<string> assign, string current, out string? why)
+    {
+        why = null;
+        if (string.Equals(role, current, StringComparison.OrdinalIgnoreCase)) return false;
+
+        if (_state.Phase != LobbyPhase.Lobby && current.Length > 0)
+        {
+            why = "The game has started; roles can no longer be changed.";
+            return false;
+        }
+        if (role.Length > 0)
+        {
+            string? match = _state.Roles.FirstOrDefault(r => r.Equals(role, StringComparison.OrdinalIgnoreCase));
+            if (match == null) { why = $"Unknown role: {role}"; return false; }
+            role = match;
+            int? taker = _state.RoleTakenBy(role);
+            if (taker != null && taker != pid) { why = $"Role {role} is already taken."; return false; }
+            if (_state.Phase != LobbyPhase.Lobby &&
+                _reservedRoles.Any(kv => kv.Value.Equals(role, StringComparison.OrdinalIgnoreCase) &&
+                                         !kv.Key.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            {
+                why = $"Role {role} belongs to another player in this world.";
+                return false;
+            }
+        }
+
+        assign(role);
+        if (role.Length > 0)
+        {
+            // 同一个角色只保留给一个人
+            foreach (var k in _reservedRoles.Where(kv => kv.Value.Equals(role, StringComparison.OrdinalIgnoreCase)).Select(kv => kv.Key).ToList())
+                _reservedRoles.Remove(k);
+            _reservedRoles[name] = role;
+        }
+        else
+        {
+            _reservedRoles.Remove(name);
+        }
+        SaveRoles();
+        Console.WriteLine($"[大厅] {(pid == 0 ? "服务端 " : "")}{name}{(pid == 0 ? "" : $"(P{pid})")} " +
+                          (role.Length > 0 ? $"选择角色 {role}" : "放弃角色"));
+        return true;
+    }
+
+    private static void LoadRoles()
+    {
+        _reservedRoles.Clear();
+        try
+        {
+            if (!File.Exists(RolesFile)) return;
+            foreach (var line in File.ReadAllLines(RolesFile))
+            {
+                var p = line.Split(':');
+                if (p.Length != 2) continue;
+                string n = LobbyProtocol.FromB64(p[0]), r = LobbyProtocol.FromB64(p[1]);
+                if (n.Length > 0 && r.Length > 0) _reservedRoles[n] = r;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[大厅] 读取角色分配失败: {ex.Message}");
+        }
+    }
+
+    private static void SaveRoles()
+    {
+        if (string.IsNullOrEmpty(_serverName)) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(RolesFile)!);
+            File.WriteAllLines(RolesFile, _reservedRoles.Select(kv => $"{LobbyProtocol.ToB64(kv.Key)}:{LobbyProtocol.ToB64(kv.Value)}"));
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[大厅] 保存角色分配失败: {ex.Message}");
+        }
     }
 
     /// <summary>按条件找成员所在的连接号；找不到返回 null（必须在 _lock 内调用）</summary>
@@ -398,6 +727,17 @@ internal static class LobbyManager
         Console.WriteLine($"[大厅聊天] {(playerId == 0 ? "[服务端] " : "")}{name}: {text}");
     }
 
+    /// <summary>以 "Lobby" 名义发一条提示到大厅聊天（所有人都能看到，记入历史；必须在 _lock 内调用）</summary>
+    private static void AddSystemChat(string text)
+    {
+        string line = LobbyProtocol.EncodeChat(0, "Lobby", text);
+        _chatHistory.Add(line);
+        if (_chatHistory.Count > ChatHistoryMax) _chatHistory.RemoveAt(0);
+        SendToMod(line);
+        foreach (var peer in _peers.Values)
+            NetworkManager.SendTo(peer, line);
+    }
+
     private static void BroadcastState()
     {
         string s = _state.Encode();
@@ -426,9 +766,12 @@ internal static class LobbyManager
             Console.WriteLine($"大厅: {phase}");
             if (_state.Phase == LobbyPhase.Closed) return;
             Console.WriteLine($"  客户端: {_state.Count}/{CapText()}");
-            Console.WriteLine($"  [服务端] {_state.HostName}  {(_state.HostReady ? "已准备" : "未准备")}");
+            if (_state.Roles.Count > 0) Console.WriteLine($"  主线角色: {string.Join(", ", _state.Roles)}");
+            Console.WriteLine($"  [服务端] {_state.HostName}  {(_state.HostReady ? "已准备" : "未准备")}" +
+                              (_state.HostRole.Length > 0 ? $"  角色 {_state.HostRole}" : ""));
             foreach (var m in _state.Members)
-                Console.WriteLine($"  [P{m.PlayerId}] {m.Name}  {(m.Ready ? "已准备" : "未准备")}");
+                Console.WriteLine($"  [P{m.PlayerId}] {m.Name}  {(m.Ready ? "已准备" : "未准备")}" +
+                                  (m.Role.Length > 0 ? $"  角色 {m.Role}" : (_state.Roles.Count > 0 ? "  未选角色" : "")));
         }
     }
 }

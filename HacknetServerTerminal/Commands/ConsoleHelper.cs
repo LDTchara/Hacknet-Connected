@@ -10,7 +10,7 @@ namespace HacknetServerTerminal;
 /// </summary>
 internal static class CommandAutocomplete
 {
-    private static readonly string[] SetParams = { "Port", "ServerName", "HostAccountName", "HostAccountPassword" };
+    private static readonly string[] SetParams = { "Port", "ServerName", "HostAccountName", "HostAccountPassword", "PlayersCount", "WorldSeed" };
 
     public static string? GetCompletion(string input, string state, bool isLoggedIn)
     {
@@ -87,7 +87,7 @@ internal static class CommandAutocomplete
 
     private static string[] GetCommands(string state, bool isLoggedIn)
     {
-        if (isLoggedIn) return new[] { "start", "lobby", "pause", "resume", "team", "options", "logout", "help", "exit" };
+        if (isLoggedIn) return new[] { "start", "set", "lobby", "pause", "resume", "team", "seq", "options", "logout", "help", "exit" };
 
         return state switch
         {

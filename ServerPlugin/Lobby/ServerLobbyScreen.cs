@@ -19,6 +19,7 @@ internal class ServerLobbyScreen : GameScreen
     private const int IdDecline = 8930003;
     private const int IdClose = 8930004;
     private const int IdKickBase = 8930100;
+    private const int IdRoleBase = 8930200;
 
     private readonly LobbyChatBox _chat = new();
 
@@ -120,6 +121,11 @@ internal class ServerLobbyScreen : GameScreen
             _ => ""
         };
         LobbyUi.Centered(GuiData.smallfont, status, listCx, y + 16f, Color.Gray);
+
+        // 主机的主线角色（可不选：None = 沿用自己 Config.tmp 的第一行，例如 p0）
+        if (canAct)
+            LobbyUi.DrawRolePicker(state, new Rectangle(listArea.X, (int)y + 46, listArea.Width, 90), 0, state.HostRole,
+                IdRoleBase, enabled: true, allowNone: true, ServerLobby.SetRole);
 
         // 准备 / 取消准备
         if (canAct)

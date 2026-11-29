@@ -79,19 +79,8 @@ internal static class EventForwarderClient
         EventManager<PlayerMissionEvent>.AddHandler(e =>
             SendOrLog($"EVENT:MISSION:{e.Action}:{e.MissionID}:{e.MissionFile}"));
 
-        // ── 游戏保存事件 → 自动上传存档（30 秒冷却） ──
-        ServerClientEventsMod.Events.PlayerEventAPI.OnSaveGame += os =>
-        {
-            if (!ClientNetworkManager.IsConnected) return;
-            if (DateTime.Now - _lastUploadTime < TimeSpan.FromSeconds(30))
-            {
-                Console.WriteLine("[EventForwarderClient] Save skipped (cooldown)");
-                return;
-            }
-            _lastUploadTime = DateTime.Now;
-            Console.WriteLine("[EventForwarderClient] Local save -> auto upload...");
-            TriggerSaveUpload();
-        };
+        // ── 游戏保存事件 → 等后台保存线程写完后带版本戳上传（冷却期内的保存延后补传，不丢） ──
+        ServerClientEventsMod.Events.PlayerEventAPI.OnSaveGame += _ => SaveStamps.OnSaved();
 
         Console.WriteLine("[EventForwarderClient] Subscribed to local events.");
     }
@@ -113,47 +102,9 @@ internal static class EventForwarderClient
         }
     }
     private static int _sendCount = 0;
-    private static DateTime _lastUploadTime = DateTime.MinValue;
     private static int _uploadSequence = 0;
     public static int GetNextUploadSeq() => _uploadSequence++;
 
-    /// <summary>读取当前游戏存档并分块上传到服务端</summary>
-    public static void TriggerSaveUpload()
-    {
-        // 立即设置冷却，防止 os.saveGame() 触发 OnSaveGame 回调再进来一次
-        _lastUploadTime = DateTime.Now;
-
-        try
-        {
-            var os = OS.currentInstance;
-            if (os == null || string.IsNullOrEmpty(os.SaveGameUserName)) return;
-
-            os.saveGame();
-            using var stream = SaveFileHelper.GetReadStream(os.SaveGameUserName);
-            if (stream == null) return;
-
-            var mem = new System.IO.MemoryStream();
-            stream.CopyTo(mem);
-            var data = mem.ToArray();
-            var b64 = Convert.ToBase64String(data);
-            string username = os.SaveUserAccountName ?? os.SaveGameUserName.Replace("save_", "").Replace(".xml", "");
-
-            int chunkSize = 60000;
-            int total = (b64.Length + chunkSize - 1) / chunkSize;
-            int uploadSeq = GetNextUploadSeq();  // 每次上传递增，终端用来区分新旧
-            for (int i = 0; i < total; i++)
-            {
-                int start = i * chunkSize;
-                int len = Math.Min(chunkSize, b64.Length - start);
-                ClientNetworkManager.Send($"SAVE_DATA_CHUNK:{i}:{total}:{uploadSeq}:{username}:{b64.Substring(start, len)}");
-            }
-            ClientNetworkManager.Send($"SAVE_DATA_DONE:{total}:{uploadSeq}");
-            // 注意：uploadSeq 是 int，溢出后回绕。正常情况下不会溢出（2^31 次上传）。
-            Console.WriteLine($"[EventForwarderClient] Save uploaded: {data.Length} bytes ({total} chunks)");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[EventForwarderClient] Upload error: {ex.Message}");
-        }
-    }
+    /// <summary>存一次档，写完后立即上传（实现在 SaveStamps）</summary>
+    public static void TriggerSaveUpload() => SaveStamps.RequestUpload();
 }

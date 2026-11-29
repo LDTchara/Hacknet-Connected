@@ -13,7 +13,8 @@ namespace ClientPlugin;
 /// <summary>
 /// 客户端这一侧的阶段预设：
 /// - 记录服务端报告的已开始阶段（HNC_PHASES）；
-/// - 中途加入（游戏已开始、服务端没有本玩家存档）时，在大厅列出本角色可用的预设，由玩家自己挑：
+/// - 游戏已开始后进入大厅（中途加入的新玩家，或掉线、重开游戏后回来的老玩家）时，列出本角色可用的预设，由玩家自己挑；
+///   有存档的人不选就继续用存档，选了预设则备份旧存档、按预设开新游戏（存档落后太多时用）：
 ///   已经过去的阶段不能选；正在进行的阶段选了立即进入；还没开始的阶段选了就等它开始后自动进入；
 /// - 开新游戏时（GameLauncher）把预设的起始任务 / 起始动作临时写进 ExtensionInfo，进入游戏后再加预设的 flag。
 /// 都在游戏主线程调用。
@@ -71,7 +72,15 @@ internal static class ClientPhases
     /// 本玩家的角色：优先用已加载的 SelectPlayerConfig，否则读扩展根目录 Config.tmp 第一行
     /// （和 PlayerConfigLoader 的规则一致；它要到开局时才运行）。
     /// </summary>
-    public static string Role => _role ??= ReadRole();
+    public static string Role
+    {
+        get
+        {
+            // 大厅里选的主线角色优先（开局前还没写进 SelectPlayerConfig）
+            string lobbyRole = ClientLobby.Self?.Role ?? "";
+            return lobbyRole.Length > 0 ? lobbyRole : (_role ??= ReadRole());
+        }
+    }
 
     /// <summary>缓存的角色（界面每帧都要用，不能每帧读文件）；进大厅时清空</summary>
     private static string? _role;
@@ -84,8 +93,8 @@ internal static class ClientPhases
         {
             string folder = ExtensionLoader.ActiveExtensionInfo?.GetFullFolderPath() ?? "";
             string path = Path.Combine(folder, "Config.tmp");
-            if (!File.Exists(path)) return "";
-            return File.ReadAllText(path)
+            if (!RoleConfig.Exists(path)) return "";
+            return RoleConfig.ReadAllText(path)
                 .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
                 .FirstOrDefault()?.Trim().TrimEnd(';') ?? "";
         }
@@ -122,13 +131,21 @@ internal static class ClientPhases
     }
 
     /// <summary>
-    /// 大厅里要不要显示预设选择：游戏已开始、服务端没有本玩家的存档（这个世界里的新玩家）、本角色有预设。
-    /// 有存档的老玩家照常读自己的存档，不走预设。
+    /// 大厅里要不要显示预设选择：游戏已开始、本角色有预设。
+    /// 有存档的人也显示（不选就继续用存档），掉线后存档落后时可以直接从当前阶段进入。
     /// </summary>
     public static bool ShouldOffer(LobbyState? state) =>
         state?.Phase == LobbyPhase.InGame &&
-        ClientPluginMain.ServerReportedNoSave &&
         OptionsForRole().Count > 0;
+
+    /// <summary>这个玩家有存档（终端有，或本机有）：不选预设时会继续用它</summary>
+    public static bool HasSave =>
+        ClientPluginMain.HasServerSave ||
+        (!ClientPluginMain.ServerReportedNoSave && !string.IsNullOrEmpty(ClientPluginMain.SelectedAccount?.SaveFilePath) &&
+         File.Exists(ClientPluginMain.SelectedAccount!.SaveFilePath));
+
+    /// <summary>即将按预设开新游戏（GameLauncher 据此不加载存档）</summary>
+    public static bool HasPending => _pending != null;
 
     public static void Choose(PhaseDef p)
     {
@@ -197,7 +214,7 @@ internal static class ClientPhases
     public static void DiscardPending()
     {
         if (_pending != null)
-            Console.WriteLine("[Phases] 本地已有存档，忽略预设");
+            Console.WriteLine("[Phases] 没有使用预设，丢弃");
         _pending = null;
     }
 

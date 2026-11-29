@@ -292,12 +292,11 @@ public static class ScopeMissionPatches
         string myRole = ServerPlugin.SelectPlayerConfig ?? "";
         if (string.IsNullOrEmpty(scope.Group))
         {
-            return string.Equals(scope.Players, myRole,
-                StringComparison.OrdinalIgnoreCase);
+            return HNC.Scope.ScopeMatch.Has(scope.Players, myRole);
         }
 
         // 组私有（players="1" group="..."）：主机通过组队任务（team）分到的位置
         return HNC.Teams.TeamPlayer.MyIdentities.TryGetValue(scope.Group, out var mySlot)
-            && string.Equals(scope.Players, mySlot, StringComparison.OrdinalIgnoreCase);
+            && HNC.Scope.ScopeMatch.Has(scope.Players, mySlot);
     }
 }

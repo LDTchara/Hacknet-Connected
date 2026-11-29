@@ -146,20 +146,37 @@ internal static class NetworkManager
     /// </summary>
     public static void HandleServerMail(string msg)
     {
-        var p = msg.Split(':', 4);
-        if (p.Length != 4 || !int.TryParse(p[1], out int toId)) return;
+        var p = msg.Split(':');
+        if (p.Length < 4 || !int.TryParse(p[1], out int toId)) return;
 
         var target = GetAllClients().FirstOrDefault(c => c.PlayerId == toId && c.Joined && c.Peer != null);
-        if (target == null || p[2].Length > 1400 || p[3].Length > 12000)
+        if (target == null || !MailSizeOk(p))
         {
             _ = Program.SendToModFireForget($"MAIL_RESULT:{toId}:offline");
             return;
         }
 
-        string from64 = Convert.ToBase64String(Encoding.UTF8.GetBytes("Server"));
-        SendTo(target.Peer!, $"MAIL:0:{from64}:{p[2]}:{p[3]}");
+        string from64 = MailFrom(p, "Server");
+        SendTo(target.Peer!, $"MAIL:0:{from64}:{p[2]}:{p[3]}:{MailAttachments(p)}");
         _ = Program.SendToModFireForget($"MAIL_RESULT:{toId}:ok");
-        Console.WriteLine($"[邮件] Server → {target.PlayerName}(P{toId})");
+        Console.WriteLine($"[邮件] 服务端（署名 {MailName(from64)}）→ {target.PlayerName}(P{toId})");
+    }
+
+    // 邮件消息的字段：{2} b64 主题 {3} b64 正文 {4} b64 署名的发件人 {5} b64 附件
+    // 署名是发件人登录的邮箱账户（可以是 NPC 的）；真正是谁发的按连接身份写进终端日志。
+
+    internal static bool MailSizeOk(string[] p) =>
+        p[2].Length <= 1400 && p[3].Length <= 12000 && (p.Length < 5 || p[4].Length <= 800) && (p.Length < 6 || p[5].Length <= 12000);
+
+    internal static string MailFrom(string[] p, string fallback) =>
+        p.Length > 4 && p[4].Length > 0 ? p[4] : Convert.ToBase64String(Encoding.UTF8.GetBytes(fallback));
+
+    internal static string MailAttachments(string[] p) => p.Length > 5 ? p[5] : "";
+
+    internal static string MailName(string b64)
+    {
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
+        catch { return "?"; }
     }
 
     // ── 连接管理 ──
@@ -294,6 +311,7 @@ internal class ServerNetListener : INetEventListener
     {
         Console.WriteLine($"[网络] 客户端已断开 (Peer={peer.Id}, {info.Reason})");
         PauseManager.OnPeerDisconnected(peer.Id);
+        SequencerRelay.OnClientGone(peer.Id);   // Sequencer 进行中掉线：问主机要不要回档
         NodeRelay.OnClientGone(peer.Id);
         LobbyManager.OnPeerDisconnected(peer.Id);
         NetworkManager.RemoveClient(peer.Id);
@@ -326,14 +344,17 @@ internal class ServerNetListener : INetEventListener
 
         // 检查本地是否有该玩家的存档（上传时存到 Storage/Saves/）。
         // 游戏中掉线后原地重连（resume）的客户端不需要存档：它没有退出游戏，进度在内存里。
-        string? playerSavePath = GetPlayerSavePath(playerName);
+        string? playerSavePath = GetPlayerSavePath(playerName, serverName);
         if (!sendSave)
         {
             // 不发 HAS_SAVE / NO_SAVE，也不传存档
         }
         else if (playerSavePath != null)
         {
-            NetworkManager.SendTo(peer, "HAS_SAVE");
+            // HAS_SAVE:{版本}:{哈希}：客户端据此判断本地存档是否更新（更新就不覆盖，并上传本地那份）
+            // 从快照回档后带 :force——客户端必须用这份，不和本地比新旧
+            var stamp = SaveStore.ReadStamp(playerSavePath);
+            NetworkManager.SendTo(peer, $"HAS_SAVE:{stamp.Version}:{stamp.Sha}{(SaveStore.IsForced(playerSavePath) ? ":force" : "")}");
             SendSaveFileToPlayer(peer, playerSavePath, playerName);
         }
         else
@@ -387,6 +408,27 @@ internal class ServerNetListener : INetEventListener
         if (msg.StartsWith(HNC.Teams.TeamProtocol.Prefix))
         {
             TeamManager.OnClientMessage(peer, msg);
+            return;
+        }
+
+        // ── 扩展文件校验（加入大厅前） ──
+        if (msg.StartsWith(HNC.Integrity.IntegrityProtocol.Prefix))
+        {
+            ExtIntegrity.OnClientMessage(peer, msg);
+            return;
+        }
+
+        // ── Sequencer 效果广播 ──
+        if (msg.StartsWith(HNC.Sequencer.SequencerProtocol.Prefix))
+        {
+            SequencerRelay.OnClientMessage(peer, msg);
+            return;
+        }
+
+        // ── 阵营 rank ──
+        if (msg.StartsWith(HNC.Factions.FactionProtocol.Prefix))
+        {
+            FactionRelay.OnClientMessage(peer, msg);
             return;
         }
 
@@ -450,7 +492,7 @@ internal class ServerNetListener : INetEventListener
             {
                 string username = parts[4];
                 string chunkData = parts[5];
-                string key = $"{username}_{uploadSeq}";  // uploadSeq 递增，新旧自动隔离
+                string key = $"{peer.Id}_{username}_{uploadSeq}";  // 按连接区分（每个客户端的 uploadSeq 都从 0 开始）
 
                 if (!NetworkManager.Uploads.TryGetValue(key, out var up))
                 {
@@ -466,13 +508,13 @@ internal class ServerNetListener : INetEventListener
         }
         if (msg.StartsWith("SAVE_DATA_DONE:"))
         {
-            // SAVE_DATA_DONE:{total}:{uploadSeq}
+            // SAVE_DATA_DONE:{total}:{uploadSeq}[:{版本}:{哈希}]
             var parts = msg.Split(':');
             if (parts.Length >= 3 && int.TryParse(parts[1], out int total) && int.TryParse(parts[2], out int doneSeq))
             {
                 // 找到匹配 uploadSeq 的上传
                 string key = NetworkManager.Uploads.Keys
-                    .FirstOrDefault(k => k.EndsWith($"_{doneSeq}"));
+                    .FirstOrDefault(k => k.StartsWith($"{peer.Id}_") && k.EndsWith($"_{doneSeq}"));
                 if (key != null && NetworkManager.Uploads.TryGetValue(key, out var up))
                 {
                     if (up.Chunks != null && up.Chunks.All(c => c != null))
@@ -483,21 +525,12 @@ internal class ServerNetListener : INetEventListener
                         {
                             string b64 = sb.ToString();
                             byte[] data = Convert.FromBase64String(b64);
-                            // LDTchara注：这个地方后期需要改成存到服务器指定目录，而不是桌面
-                            string saveDir = Path.Combine(
-                                Environment.GetFolderPath(Environment.SpecialFolder.Desktop), "HacknetSaves");
-                            Directory.CreateDirectory(saveDir);
-                            string savePath = Path.Combine(saveDir, $"save_{up.Username}_uploaded.xml");
-                            File.WriteAllBytes(savePath, data);
-
-                            // 同时存入玩家专属存档目录（供重连时直接读取）
-                            string perPlayerDir = Path.Combine("Storage", "Saves");
-                            Directory.CreateDirectory(perPlayerDir);
-                            string perPlayerPath = Path.Combine(perPlayerDir, $"{up.Username}.xml");
-                            File.WriteAllBytes(perPlayerPath, data);
-
-                            Console.WriteLine($"\n[网络] 收到存档: {up.Username} ({data.Length} 字节, {total} 块) -> {savePath}");
-                            Console.WriteLine($"[网络] 已存入玩家存档: {perPlayerPath}");
+                            // 存到 Storage/Saves/{服务器}/{玩家}.xml，带版本戳。
+                            // 玩家名用连接身份（大厅账户名），不用消息里自报的游戏内用户名——读档时是按账户名找的。
+                            var who = NetworkManager.GetClient(peer.Id);
+                            string owner = who is { Joined: true } ? who.PlayerName : up.Username;
+                            string? verRaw = parts.Length >= 5 ? $"{parts[3]}:{parts[4]}" : null;
+                            SaveStore.Store(owner, LobbyManager.ServerName, data, verRaw);
                         }
                         catch (Exception ex)
                         {
@@ -553,13 +586,13 @@ internal class ServerNetListener : INetEventListener
         if (msg.StartsWith("MAIL_SEND:"))
         {
             var mailSender = NetworkManager.GetClient(peer.Id);
-            var mp = msg.Split(':', 4);
-            if (mailSender == null || !mailSender.Joined || mp.Length != 4 || !int.TryParse(mp[1], out int mailToId))
+            var mp = msg.Split(':');
+            if (mailSender == null || !mailSender.Joined || mp.Length < 4 || !int.TryParse(mp[1], out int mailToId))
             {
                 NetworkManager.SendTo(peer, "MAIL_FAIL:0:invalid");
                 return;
             }
-            if (mp[2].Length > 1400 || mp[3].Length > 12000)
+            if (!NetworkManager.MailSizeOk(mp))
             {
                 NetworkManager.SendTo(peer, $"MAIL_FAIL:{mailToId}:toolong");
                 return;
@@ -577,10 +610,10 @@ internal class ServerNetListener : INetEventListener
                     NetworkManager.SendTo(peer, "MAIL_FAIL:0:offline");
                     return;
                 }
-                string mailFrom64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(mailSender.PlayerName));
-                _ = Program.SendToModFireForget($"MAIL_TO_SERVER:{mailSender.PlayerId}:{mailFrom64}:{mp[2]}:{mp[3]}");
+                string mailFrom64 = NetworkManager.MailFrom(mp, mailSender.PlayerName);
+                _ = Program.SendToModFireForget($"MAIL_TO_SERVER:{mailSender.PlayerId}:{mailFrom64}:{mp[2]}:{mp[3]}:{NetworkManager.MailAttachments(mp)}");
                 NetworkManager.SendTo(peer, "MAIL_SENT:0");
-                Console.WriteLine($"[邮件] {mailSender.PlayerName}(P{mailSender.PlayerId}) → Server");
+                Console.WriteLine($"[邮件] {mailSender.PlayerName}(P{mailSender.PlayerId})（署名 {NetworkManager.MailName(mailFrom64)}）→ 服务端");
                 return;
             }
 
@@ -590,10 +623,10 @@ internal class ServerNetListener : INetEventListener
                 NetworkManager.SendTo(peer, $"MAIL_FAIL:{mailToId}:offline");
                 return;
             }
-            string senderName64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(mailSender.PlayerName));
-            NetworkManager.SendTo(mailTarget.Peer!, $"MAIL:{mailSender.PlayerId}:{senderName64}:{mp[2]}:{mp[3]}");
+            string senderName64 = NetworkManager.MailFrom(mp, mailSender.PlayerName);
+            NetworkManager.SendTo(mailTarget.Peer!, $"MAIL:{mailSender.PlayerId}:{senderName64}:{mp[2]}:{mp[3]}:{NetworkManager.MailAttachments(mp)}");
             NetworkManager.SendTo(peer, $"MAIL_SENT:{mailToId}");
-            Console.WriteLine($"[邮件] {mailSender.PlayerName}(P{mailSender.PlayerId}) → {mailTarget.PlayerName}(P{mailToId})");
+            Console.WriteLine($"[邮件] {mailSender.PlayerName}(P{mailSender.PlayerId})（署名 {NetworkManager.MailName(senderName64)}）→ {mailTarget.PlayerName}(P{mailToId})");
             return;
         }
 
@@ -632,11 +665,8 @@ internal class ServerNetListener : INetEventListener
         /// 获取指定玩家的本地存档路径（Storage/Saves/{name}.xml）。
         /// 文件不存在返回 null。
         /// </summary>
-        private static string? GetPlayerSavePath(string playerName)
-        {
-            string path = System.IO.Path.Combine("Storage", "Saves", $"{playerName}.xml");
-            return System.IO.File.Exists(path) ? path : null;
-        }
+        private static string? GetPlayerSavePath(string playerName, string serverName) =>
+            SaveStore.Find(playerName, serverName);
 
         /// <summary>
         /// 将本地存档文件分块发送给指定客户端。

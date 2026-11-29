@@ -83,6 +83,12 @@
     <Compile Include="..\Shared\Teams\*.cs" LinkBase="Teams" />
     <Compile Include="..\Shared\NodeSync\*.cs" LinkBase="NodeSync" />
     <Compile Include="..\Shared\Flags\*.cs" LinkBase="Flags" />
+    <Compile Include="..\Shared\Sequencer\*.cs" LinkBase="Sequencer" />
+    <Compile Include="..\Shared\Scope\*.cs" LinkBase="SharedScope" />
+    <Compile Include="..\Shared\Factions\*.cs" LinkBase="Factions" />
+    <Compile Include="..\Shared\Integrity\*.cs" LinkBase="Integrity" />
+    <Compile Include="..\Shared\Players\*.cs" LinkBase="SharedPlayers" />
+    <Compile Include="..\Shared\Mail\*.cs" LinkBase="SharedMail" />
     <ProjectReference Include="..\HNC.Chat.Core\HNC.Chat.Core.csproj" Condition="'$(SingleDll)' != 'true'" />
   </ItemGroup>
 

@@ -34,6 +34,12 @@ namespace HNC.Lobby;
 //   LOBBY_STATE:...                       同上
 //   LOBBY_START                           服务端已准备完毕，进入游戏
 //
+// 主线角色（p1 / p2 …，即 Players-*.xml 的 <Globle> 组）
+//   LOBBY_ROLES:{b64 角色,角色,…}           服务端游戏 → 终端：可选的角色（开放大厅时从 Players-Ser.xml 读出）
+//   LOBBY_ROLE:{b64 角色}                  客户端 / 服务端游戏 → 终端：选角色（空 = 放弃）。角色不能重复；
+//                                         客户端选了角色才能准备；开局后只有还没角色的人（中途加入）能选。
+//   角色按玩家名保留（终端 Storage/Roles），重连、终端重开后自动拿回。
+//
 // 聊天（任何阶段，只有已加入的成员和服务端能发）
 //   LOBBY_CHAT:{b64 文字}                  客户端 → 终端、服务端游戏 → 终端
 //   LOBBY_CHAT_MSG:{playerId}:{b64 名字}:{b64 文字}
@@ -57,6 +63,14 @@ internal sealed class LobbyMember
     public int PlayerId;
     public string Name = "";
     public bool Ready;
+
+    /// <summary>主线角色（p1 / p2 …）；空 = 还没选</summary>
+    public string Role = "";
+
+    /// <summary>游戏内显示的名字（#P1NAME# 用它）；空 = 和账户名相同</summary>
+    public string GameName = "";
+
+    public string ShownName => GameName.Length > 0 ? GameName : Name;
 }
 
 internal sealed class LobbyState
@@ -68,6 +82,25 @@ internal sealed class LobbyState
 
     public bool HostReady;
     public string HostName = "";
+
+    /// <summary>服务端主机的主线角色（可不选：不选时用它自己 Config.tmp 的第一行）</summary>
+    public string HostRole = "";
+
+    /// <summary>可选的主线角色；空 = 扩展没定义角色（不需要选）</summary>
+    public List<string> Roles = new();
+
+    /// <summary>客户端都选好了角色（扩展没定义角色时恒为 true）</summary>
+    public bool RolesComplete => Roles.Count == 0 || Members.All(m => m.Role.Length > 0);
+
+    /// <summary>这个角色被谁占了（主机为 0；没人占返回 null）</summary>
+    public int? RoleTakenBy(string role)
+    {
+        if (role.Length == 0) return null;
+        if (string.Equals(HostRole, role, StringComparison.OrdinalIgnoreCase)) return 0;
+        foreach (var m in Members)
+            if (string.Equals(m.Role, role, StringComparison.OrdinalIgnoreCase)) return m.PlayerId;
+        return null;
+    }
     public List<LobbyMember> Members = new();
 
     public int Count => Members.Count;
@@ -79,21 +112,22 @@ internal sealed class LobbyState
     public bool IsFull => Capacity <= 0 || Members.Count >= Capacity;
 
     /// <summary>
-    /// LOBBY_STATE:{阶段}:{上限}:{主机已准备 0|1}:{b64 主机名}:{成员列表}
-    /// 成员列表：{playerId}.{0|1}.{b64 名字}，用逗号分隔；没有成员时为空。
+    /// LOBBY_STATE:{阶段}:{上限}:{主机已准备 0|1}:{b64 主机名}:{成员列表}:{b64 可选角色,…}:{b64 主机角色}
+    /// 成员列表：{playerId}.{0|1}.{b64 名字}.{b64 角色}.{b64 游戏内名字}，用逗号分隔；没有成员时为空。
     /// 名字用 base64，避免名字里的冒号、逗号、点号破坏格式。
     /// </summary>
     public string Encode()
     {
         var list = string.Join(",", Members.Select(m =>
-            $"{m.PlayerId}.{(m.Ready ? 1 : 0)}.{LobbyProtocol.ToB64(m.Name)}"));
-        return $"{LobbyProtocol.State}{Phase}:{Capacity}:{(HostReady ? 1 : 0)}:{LobbyProtocol.ToB64(HostName)}:{list}";
+            $"{m.PlayerId}.{(m.Ready ? 1 : 0)}.{LobbyProtocol.ToB64(m.Name)}.{LobbyProtocol.ToB64(m.Role)}.{LobbyProtocol.ToB64(m.GameName)}"));
+        return $"{LobbyProtocol.State}{Phase}:{Capacity}:{(HostReady ? 1 : 0)}:{LobbyProtocol.ToB64(HostName)}:{list}:" +
+               $"{LobbyProtocol.ToB64(string.Join(",", Roles))}:{LobbyProtocol.ToB64(HostRole)}";
     }
 
     public static LobbyState? Decode(string msg)
     {
         if (!msg.StartsWith(LobbyProtocol.State, StringComparison.Ordinal)) return null;
-        var p = msg.Substring(LobbyProtocol.State.Length).Split(new[] { ':' }, 5);
+        var p = msg.Substring(LobbyProtocol.State.Length).Split(':');
         if (p.Length < 5) return null;
 
         var state = new LobbyState();
@@ -105,14 +139,20 @@ internal sealed class LobbyState
         foreach (var item in p[4].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
         {
             var f = item.Split('.');
-            if (f.Length != 3 || !int.TryParse(f[0], out int id)) continue;
+            if (f.Length < 3 || !int.TryParse(f[0], out int id)) continue;
             state.Members.Add(new LobbyMember
             {
                 PlayerId = id,
                 Ready = f[1] == "1",
-                Name = LobbyProtocol.FromB64(f[2])
+                Name = LobbyProtocol.FromB64(f[2]),
+                Role = f.Length > 3 ? LobbyProtocol.FromB64(f[3]) : "",
+                GameName = f.Length > 4 ? LobbyProtocol.FromB64(f[4]) : ""
             });
         }
+        if (p.Length > 5)
+            state.Roles = LobbyProtocol.FromB64(p[5]).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (p.Length > 6)
+            state.HostRole = LobbyProtocol.FromB64(p[6]);
         return state;
     }
 }
@@ -129,6 +169,14 @@ internal static class LobbyProtocol
     public const string Kick = "LOBBY_KICK:";
     public const string ForceStart = "LOBBY_FORCE_START";
     public const string GameReady = "LOBBY_GAME_READY";
+    /// <summary>管道连上后服务端游戏先报自己的状态（HOST_STATE:{进程标识}:{0|1 在游戏中}），终端据此判断是原地继续还是重新开局</summary>
+    public const string HostState = "HOST_STATE:";
+    /// <summary>服务端游戏重启过：终端 → 客户端，存档后退回准备大厅</summary>
+    public const string Return = "LOBBY_RETURN";
+    /// <summary>开局失败：服务端游戏 → 终端（带原因），终端 → 服务端游戏（超时 / 手动撤回）。LOBBY_LAUNCH_FAILED:{b64 原因}</summary>
+    public const string LaunchFailed = "LOBBY_LAUNCH_FAILED:";
+    public const string Role = "LOBBY_ROLE:";
+    public const string Roles = "LOBBY_ROLES:";
 
     public const string Join = "LOBBY_JOIN:";
     public const string Leave = "LOBBY_LEAVE";

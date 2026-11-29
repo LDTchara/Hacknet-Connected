@@ -77,6 +77,9 @@ internal static class CommandHandler
                 case "options":
                     ShowOptions(_currentProfile);
                     return;
+                case "set":
+                    HandleLoggedInSet(parts);
+                    return;
                 case "start":
                     await StartServer();
                     return;
@@ -94,6 +97,10 @@ internal static class CommandHandler
                 case "resume":
                     PauseManager.ForceResume();
                     PauseManager.PrintStatus();
+                    return;
+                case "seq":
+                    if (parts.Length >= 2 && parts[1].Equals("restore", StringComparison.OrdinalIgnoreCase)) SequencerRelay.Restore();
+                    else SequencerRelay.PrintStatus();
                     return;
                 case "team":
                 case "teams":
@@ -151,8 +158,10 @@ internal static class CommandHandler
                     return;
                 case "help":
                     Console.WriteLine("  options       - 查看当前服务端配置");
+                    Console.WriteLine("  set port <n>  - 修改监听端口（UDP，下次 start 生效）；set playerscount <n> 修改客户端名额");
                     Console.WriteLine("  start         - 启动服务器：开放准备大厅，全员准备后开局");
-                    Console.WriteLine("  lobby         - 查看准备大厅状态；lobby kick <id> 移出客户端");
+                    Console.WriteLine("  lobby         - 查看准备大厅状态；lobby kick <id> 移出客户端；lobby reset 开局卡住时撤回大厅");
+                    Console.WriteLine("  seq           - 查看 Sequencer 的等待 / 运行和快照；seq restore 从快照回档（所有人退回大厅）");
                     Console.WriteLine("  pause         - 全员暂停（服务端游戏里也可按 F8）");
                     Console.WriteLine("  resume        - 强制继续：解除所有暂停，不再等掉线的人（服务端游戏里也可按 F9）");
                     Console.WriteLine("  team          - 查看组队任务的所有队伍");
@@ -447,11 +456,64 @@ internal static class CommandHandler
     }
 
     /// <summary>
+    /// 已登录时修改服务器配置（创建后也能改）：
+    ///   set port &lt;1~65535&gt;      监听的 UDP 端口（下次 start 时生效；大厅已开放时要重开终端）
+    ///   set playerscount &lt;n&gt;    客户端名额（0 = 下次 start 时重新从 Players-Ser.xml 读取）
+    /// </summary>
+    private static void HandleLoggedInSet(string[] parts)
+    {
+        if (parts.Length < 3)
+        {
+            Console.WriteLine("用法: set port <1~65535> | set playerscount <n>");
+            return;
+        }
+        var p = _currentProfile;
+        switch (parts[1].ToLower())
+        {
+            case "port":
+                if (!int.TryParse(parts[2], out int port) || port < 1 || port > 65535)
+                {
+                    Console.WriteLine("端口应为 1~65535 的整数。");
+                    return;
+                }
+                p.Port = port.ToString();
+                ServerStorage.Save(p);
+                Console.WriteLine($"Port = {port}（已保存）");
+                if (NetworkManager.IsRunning && NetworkManager.Port != port)
+                    Console.WriteLine($"当前仍在监听 UDP {NetworkManager.Port}；大厅已开放，新端口在重开终端后 start 时生效。");
+                else
+                    Console.WriteLine("下次 start 时按新端口监听。客户端添加服务器时填这个端口。");
+                return;
+
+            case "playerscount":
+                if (!int.TryParse(parts[2], out int pc) || pc < 0)
+                {
+                    Console.WriteLine("PlayersCount 应为 >= 0 的整数（0 = 下次 start 时从 Players-Ser.xml 读取）。");
+                    return;
+                }
+                p.PlayersCount = pc;
+                ServerStorage.Save(p);
+                Console.WriteLine($"PlayersCount = {pc}（已保存，下次 start 生效）");
+                return;
+
+            default:
+                Console.WriteLine($"已登录时只能改 port 和 playerscount（其它项用 delete 后重新 create）。未知参数: {parts[1]}");
+                return;
+        }
+    }
+
+    /// <summary>
     /// lobby          — 查看大厅状态
     /// lobby kick <id> — 把客户端移出大厅（开局前可用；服务端游戏的大厅界面里也能操作）
     /// </summary>
     private static void HandleLobbyCommand(string[] parts)
     {
+        if (parts.Length >= 2 && parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!LobbyManager.ResetLaunch())
+                Console.WriteLine("没有正在进行的开局（只有\"服务端正在进入游戏\"卡住时才需要 lobby reset）。");
+            return;
+        }
         if (parts.Length >= 3 && parts[1].Equals("kick", StringComparison.OrdinalIgnoreCase))
         {
             if (!int.TryParse(parts[2].TrimStart('P', 'p'), out int pid))

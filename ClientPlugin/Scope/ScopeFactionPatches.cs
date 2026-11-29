@@ -11,6 +11,7 @@ namespace ClientPlugin;
 /// Hacknet.Factions.CustomFactionAction 是 internal 且不继承 SerializableAction，
 /// 无法用 typeof 写注解，也进不了 ScopeGatePatches 的枚举，因此全部手动补丁。
 /// 本类没有任何 Harmony 注解，不会被 PatchAll 误处理。
+/// 服务端有一份同样的 ServerPlugin/Scope/ScopeFactionPatches.cs，改动时两边一起改。
 /// </summary>
 internal static class ScopeFactionPatches
 {

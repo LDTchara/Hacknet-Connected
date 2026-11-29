@@ -37,21 +37,43 @@ internal static class FlagSync
     // ═══════════════════════════════════════════════ 剧情上下文
 
     /// <summary>
-    /// 剧情执行栈：每层记"是否私有"。
+    /// 剧情执行栈：每层记"是否私有"，以及这件剧情事件的标识（各端一致，用来给阵营加分去重）。
     /// - 动作、任务函数：继承外层（私有动作里执行的东西也是私有的）；
     /// - 任务的起始 / 结束函数、读任务文件时直接运行的起始函数：只看这个任务自己的 scope 标签，不继承外层。
+    /// 标识按需计算（只有阵营加分时才用）：动作 = 类型 + 存档文本，任务函数 = 任务文件 + 起始/结束，
+    /// MissionFunctions.runCommand = 外层标识 + 函数名和参数。算不出来时为 null（不去重）。
     /// </summary>
-    private static readonly List<bool> _stack = new();
+    private static readonly List<(bool Private, Func<string?>? Key)> _stack = new();
+
+    /// <summary>
+    /// 当前剧情上下文：InStory = 在剧情执行中；Private = 带私有 scope；Key = 这件剧情事件的标识（可能为 null）。
+    /// FactionSync 用它判断一次加分是不是"公共剧情"——每个人的机器上都会各执行一次，只能算一次。
+    /// </summary>
+    public static (bool InStory, bool Private, string? Key) Context
+    {
+        get
+        {
+            if (_stack.Count == 0) return (false, false, null);
+            var top = _stack[_stack.Count - 1];
+            string? key = null;
+            try { key = top.Key?.Invoke(); }
+            catch { }
+            return (true, top.Private, key);
+        }
+    }
 
     /// <summary>正在应用别人发来的 flag（不再报回去）</summary>
     private static bool _applyingRemote;
 
     private static readonly List<(bool Add, string Flag)> _pending = new();
 
-    private static void Push(bool isPrivate) => _stack.Add(isPrivate || (_stack.Count > 0 && _stack[_stack.Count - 1]));
+    private static (bool Private, Func<string?>? Key) Top => _stack.Count > 0 ? _stack[_stack.Count - 1] : (false, null);
+
+    private static void Push(bool isPrivate, Func<string?>? key = null) =>
+        _stack.Add((isPrivate || (_stack.Count > 0 && Top.Private), key ?? Top.Key));
 
     /// <summary>不继承外层：只由自己的 scope 决定</summary>
-    private static void PushOwn(bool isPrivate) => _stack.Add(isPrivate);
+    private static void PushOwn(bool isPrivate, Func<string?>? key = null) => _stack.Add((isPrivate, key));
 
     private static void Pop()
     {
@@ -61,7 +83,9 @@ internal static class FlagSync
     /// <summary>flag 实际发生了变化（ProgressionFlags 补丁调用）</summary>
     private static void OnChanged(ProgressionFlags flags, string flag, bool add)
     {
-        if (_applyingRemote || _stack.Count == 0 || _stack[_stack.Count - 1]) return;
+        if (_applyingRemote || _stack.Count == 0 || Top.Private) return;
+        // 自定义 Sequencer 的 flag（CustomSeq_…）只属于本机：给谁开、谁启动、谁完成都是各人自己的
+        if (flag.StartsWith(HNC.Sequencer.SequencerConfig.FlagPrefix, StringComparison.Ordinal)) return;
         if (flags != OS.currentInstance?.Flags || !IsOnline()) return;
         Send(FlagProtocol.EncodeSet(add, flag));
     }
@@ -168,11 +192,41 @@ internal static class FlagSync
         Console.WriteLine($"[FlagSync] 已标记剧情入口：{count} 个动作 Trigger + 任务函数");
     }
 
-    private static void ActionPrefix(object __instance) => Push(SafePrivate(() => IsPrivateScope(__instance)));
-    private static void InheritPrefix() => Push(false);
-    private static void MissionStartPrefix(ActiveMission __instance) => PushOwn(SafePrivate(() => IsPrivateMissionFunction(__instance, true)));
-    private static void MissionEndPrefix(ActiveMission __instance) => PushOwn(SafePrivate(() => IsPrivateMissionFunction(__instance, false)));
-    private static void MissionLoadPrefix(string filename) => PushOwn(SafePrivate(() => StartIsPrivateInFile(filename)));
+    private static void ActionPrefix(object __instance) =>
+        Push(SafePrivate(() => IsPrivateScope(__instance)), () => ActionKey(__instance));
+
+    private static void InheritPrefix(int value, string name)
+    {
+        var outer = Top.Key;
+        Push(false, outer == null ? null : () => outer() is { } k ? $"{k}|fn:{name}:{value}" : null);
+    }
+
+    private static void MissionStartPrefix(ActiveMission __instance) =>
+        PushOwn(SafePrivate(() => IsPrivateMissionFunction(__instance, true)), () => MissionKey(__instance.reloadGoalsSourceFile, "start"));
+
+    private static void MissionEndPrefix(ActiveMission __instance) =>
+        PushOwn(SafePrivate(() => IsPrivateMissionFunction(__instance, false)), () => MissionKey(__instance.reloadGoalsSourceFile, "end"));
+
+    private static void MissionLoadPrefix(string filename) =>
+        PushOwn(SafePrivate(() => StartIsPrivateInFile(filename)), () => MissionKey(filename, "load"));
+
+    /// <summary>动作的标识：类型 + 存档文本（同一个剧情文件里的同一个动作在各端相同）</summary>
+    private static string? ActionKey(object action)
+    {
+        if (action is not SerializableAction sa) return null;
+        string save = sa.GetSaveString();
+        return string.IsNullOrEmpty(save) ? null : $"act:{action.GetType().FullName}:{save}";
+    }
+
+    /// <summary>任务函数的标识：任务文件（相对扩展目录，小写）+ 起始/结束；没有文件的生成任务返回 null</summary>
+    private static string? MissionKey(string? file, string which)
+    {
+        if (string.IsNullOrWhiteSpace(file)) return null;
+        string rel = file!.Replace('\\', '/');
+        string ext = (Hacknet.Extensions.ExtensionLoader.ActiveExtensionInfo?.FolderPath ?? "").Replace('\\', '/').TrimEnd('/');
+        if (ext.Length > 0 && rel.StartsWith(ext + "/", StringComparison.OrdinalIgnoreCase)) rel = rel.Substring(ext.Length + 1);
+        return $"mission:{rel.ToLowerInvariant()}:{which}";
+    }
 
     /// <summary>
     /// 任务文件里起始函数是否私有：&lt;missionStart&gt; 或根元素带 players 且不是 PUBLIC

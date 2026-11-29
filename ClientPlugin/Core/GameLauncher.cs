@@ -230,6 +230,24 @@ public static class GameLauncher
                 Console.WriteLine("[GameLauncher] Timeout waiting for save file, continuing without it");
         }
 
+        // ── 有存档的人在大厅选了阶段预设：不用终端的存档，本地存档下面会备份，按预设开新游戏 ──
+        bool phaseOverride = ClientPhases.HasPending;
+        if (phaseOverride)
+        {
+            ClientPluginMain.PendingSaveFile = null;
+            SaveStamps.StartOver();
+            Console.WriteLine("[GameLauncher] 选了阶段预设：不加载存档，按预设开新游戏");
+        }
+
+        // ── 存档版本戳：本地存档和终端相同、或本地更新时，不覆盖（本地更新时会把本地这份传上去） ──
+        if (ClientPluginMain.PendingSaveFile != null && !string.IsNullOrEmpty(filePath))
+        {
+            bool keepLocal = false;
+            try { keepLocal = SaveStamps.KeepLocalInsteadOf(filePath, ClientPluginMain.PendingSaveFile); }
+            catch (Exception ex) { Console.WriteLine($"[GameLauncher] 版本戳比较失败，按终端存档处理: {ex.Message}"); }
+            if (keepLocal) ClientPluginMain.PendingSaveFile = null;
+        }
+
         // ── 写入从服务端接收的存档文件（覆盖本地旧存档） ──
         if (ClientPluginMain.PendingSaveFile != null && !string.IsNullOrEmpty(filePath))
         {
@@ -285,11 +303,13 @@ public static class GameLauncher
         // （或上次新游戏写下的空占位文件），加载它会得到和服务端不一致的地图
         // （节点布局不同、找不到玩家节点）。备份后按新玩家处理，使用同步下来的世界种子。
         bool discardLocalSave = false;
-        if (ClientPluginMain.ServerReportedNoSave && !ClientPluginMain.IsSaveFileReady
+        if ((phaseOverride || (ClientPluginMain.ServerReportedNoSave && !ClientPluginMain.IsSaveFileReady))
             && !string.IsNullOrEmpty(filePath) && SaveFileHelper.SaveExists(filePath))
         {
             discardLocalSave = true;
-            Console.WriteLine("[GameLauncher] 服务端报告 NO_SAVE，本地存档不是该世界的存档，备份后按新玩家开局");
+            Console.WriteLine(phaseOverride
+                ? "[GameLauncher] 按阶段预设开局，备份本地存档"
+                : "[GameLauncher] 服务端报告 NO_SAVE，本地存档不是该世界的存档，备份后按新玩家开局");
             BackupLocalSave(filePath);
             OS.WillLoadSave = false;
         }

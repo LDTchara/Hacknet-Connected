@@ -64,6 +64,7 @@ internal static class ServerManager
     {
         IsActive = false;
         IsConnected = false;
+        Interlocked.Increment(ref _generation);   // 让正在跑的重连循环退出
         _cts?.Cancel();
         Cleanup();
         Console.WriteLine("[ServerPlugin] State reset.");
@@ -80,54 +81,85 @@ internal static class ServerManager
         Console.WriteLine("[ServerPlugin] Server mode activated.");
     }
 
+    /// <summary>本进程的标识：终端据此区分"管道断了一下"和"游戏重开过"</summary>
+    private static readonly string SessionId = Guid.NewGuid().ToString("N");
+
+    /// <summary>第几次启动连接（Reset / 重新启动后，旧的重连循环自己退出）</summary>
+    private static int _generation;
+
+    /// <summary>刚连上，主线程要向终端报告自己的状态</summary>
+    private static volatile bool _announce;
+
+    /// <summary>
+    /// 连接终端并保持：连上后一直监听；断开后每 3 秒重连，直到退出扩展页（Reset）。
+    /// 终端还没开、终端重开、管道出错都走这里。第一次连接要在终端按 Y，之后终端自动确认。
+    /// </summary>
     public static async Task ConnectToConsole()
     {
+        int gen = Interlocked.Increment(ref _generation);
+        bool told = false;
+        while (IsActive && gen == _generation)
+        {
+            if (await TryConnectOnce(gen, quiet: told))
+            {
+                told = false;
+                await ListenLoop(_cts!.Token, gen);
+                if (IsActive && gen == _generation) Console.WriteLine("[ServerPlugin] 与终端断开，每 3 秒重连");
+            }
+            else told = true;
+            await Task.Delay(3000);
+        }
+    }
+
+    private static async Task<bool> TryConnectOnce(int gen, bool quiet)
+    {
+        NamedPipeClientStream? pipe = null;
         try
         {
-            _pipe = new NamedPipeClientStream(
+            pipe = new NamedPipeClientStream(
                 ".", "HacknetServerPipe",
                 PipeDirection.InOut,
                 PipeOptions.Asynchronous);
 
-            Console.WriteLine("[ServerPlugin] Connecting to console...");
-            await _pipe.ConnectAsync(timeout: 10000);
+            if (!quiet) Console.WriteLine("[ServerPlugin] Connecting to console...");
+            await pipe.ConnectAsync(timeout: 10000);
 
-            _pipeReader = new StreamReader(_pipe, Encoding.UTF8);
-            _pipeWriter = new StreamWriter(_pipe, Encoding.UTF8) { AutoFlush = true };
+            var reader = new StreamReader(pipe, Encoding.UTF8);
+            var writer = new StreamWriter(pipe, Encoding.UTF8) { AutoFlush = true };
 
             // 握手
-            await _pipeWriter.WriteLineAsync("HELLO");
-            var confirm = await _pipeReader.ReadLineAsync();
-
-            if (confirm != "OK")
+            await writer.WriteLineAsync("HELLO");
+            var confirm = await reader.ReadLineAsync();
+            if (confirm != "OK" || !IsActive || gen != _generation)
             {
-                Console.WriteLine($"[ServerPlugin] Handshake failed: {confirm}");
-                Cleanup();
-                return;
+                if (confirm != "OK") Console.WriteLine($"[ServerPlugin] Handshake failed: {confirm}");
+                try { pipe.Dispose(); } catch { }
+                return false;
             }
 
+            lock (_pipeLock)
+            {
+                _pipe = pipe;
+                _pipeReader = reader;
+                _pipeWriter = writer;
+            }
+            _cts = new CancellationTokenSource();
+            _announce = true;
             IsConnected = true;
             Console.WriteLine("[ServerPlugin] Console confirmed. Ready.");
 
-            // 通知所有订阅者 Pipe 已就绪
             OnPipeConnected?.Invoke();
 
-            // HNC.Sync：真正的启动在主线程的 Update 里做
+            // HNC.Sync：真正的启动在主线程的 Update 里做（已经在运行时不受影响）
             ServerSync.RequestStart();
-
-            // 启动后台消息监听
-            _cts = new CancellationTokenSource();
-            _ = Task.Run(() => ListenLoop(_cts.Token));
-        }
-        catch (TimeoutException)
-        {
-            Console.WriteLine("[ServerPlugin] Console not found.");
-            Cleanup();
+            return true;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[ServerPlugin] Pipe error: {ex.Message}");
-            Cleanup();
+            if (!quiet)
+                Console.WriteLine(ex is TimeoutException ? "[ServerPlugin] Console not found, retrying." : $"[ServerPlugin] Pipe error: {ex.Message}");
+            try { pipe?.Dispose(); } catch { }
+            return false;
         }
     }
 
@@ -197,7 +229,7 @@ internal static class ServerManager
     /// <summary>
     /// 后台线程：持续监听控制台消息，入队到 MessageQueue
     /// </summary>
-    private static async Task ListenLoop(CancellationToken ct)
+    private static async Task ListenLoop(CancellationToken ct, int gen)
     {
         try
         {
@@ -226,8 +258,12 @@ internal static class ServerManager
         finally
         {
             Console.WriteLine("[ServerPlugin] Pipe disconnected.");
-            IsConnected = false;
-            Cleanup();
+            // 已经开始了新的一轮连接：不要动它的管道
+            if (gen == _generation)
+            {
+                IsConnected = false;
+                Cleanup();
+            }
         }
     }
 
@@ -236,6 +272,19 @@ internal static class ServerManager
     /// </summary>
     public static void ProcessPendingMessages()
     {
+        // 刚（重新）连上：先报告自己的状态，终端据此决定原地继续还是回大厅
+        if (_announce && IsConnected)
+        {
+            _announce = false;
+            bool inGame = IsServerMode && HNC.Pause.HncPause.GameRunning();
+            SendToConsole($"{HNC.Lobby.LobbyProtocol.HostState}{SessionId}:{(inGame ? 1 : 0)}");
+            if (inGame)
+            {
+                HNC.Factions.FactionSync.ResendUnconfirmed();
+                HNC.Sequencer.SequencerScope.OnReconnected();
+            }
+        }
+
         // Suppress 防死锁检测（每 30 秒检查一次）
         if (_lastSuppressCheck == null || (DateTime.Now - _lastSuppressCheck.Value).TotalSeconds >= 30)
         {
@@ -257,6 +306,8 @@ internal static class ServerManager
             if (ServerNodeSync.TryHandlePipeMessage(msg)) continue;
             if (ServerTeams.TryHandlePipeMessage(msg)) continue;
             if (HNC.Flags.FlagSync.TryHandle(msg)) continue;
+            if (HNC.Factions.FactionSync.TryHandle(msg)) continue;
+            if (HNC.Sequencer.SequencerScope.TryHandle(msg)) continue;
             if (ServerSync.TryHandlePipeMessage(msg)) continue;
             if (ServerMail.TryHandlePipeMessage(msg)) continue;
             if (ServerLobby.TryHandlePipeMessage(msg)) continue;
@@ -437,9 +488,18 @@ internal static class ServerManager
 
         Console.WriteLine($"[HandleLaunch] Calling CreateNewAccountForExtensionAndStart...");
         CreateAccountPatch.IsServerLaunch = true;
-        MainMenu.CreateNewAccountForExtensionAndStart(
-            accountName, accountPass, sman, null);
-        Console.WriteLine($"[HandleLaunch] CreateNewAccountForExtensionAndStart returned.");
+        try
+        {
+            MainMenu.CreateNewAccountForExtensionAndStart(
+                accountName, accountPass, sman, null);
+            Console.WriteLine($"[HandleLaunch] CreateNewAccountForExtensionAndStart returned.");
+        }
+        catch (Exception ex)
+        {
+            // 开局失败：告诉终端撤回大厅，不让客户端一直等
+            Console.WriteLine($"[HandleLaunch] 开局失败: {ex}");
+            ServerLobby.ReportLaunchFailed(ex.Message);
+        }
     }
 
     /// <summary>

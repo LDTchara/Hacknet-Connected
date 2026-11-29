@@ -208,12 +208,11 @@ public static class ScopeMissionPatches
         string myGloble = ClientPluginMain.SelectPlayerConfig ?? "";
         if (string.IsNullOrEmpty(scope.Group))
         {
-            return string.Equals(scope.Players, myGloble,
-                StringComparison.OrdinalIgnoreCase);
+            return HNC.Scope.ScopeMatch.Has(scope.Players, myGloble);
         }
 
         // 有 group → 检查私有身份映射 (group="m1" players="1")
         return ScopePatches.MyPrivateIdentities.TryGetValue(scope.Group, out var myName)
-            && string.Equals(scope.Players, myName, StringComparison.OrdinalIgnoreCase);
+            && HNC.Scope.ScopeMatch.Has(scope.Players, myName);
     }
 }

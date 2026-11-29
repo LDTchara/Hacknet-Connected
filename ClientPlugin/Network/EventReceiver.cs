@@ -46,10 +46,16 @@ internal static class EventReceiver
 
             // 心跳回应、全员暂停、掉线重连中的加入回复（PONG 每 2 秒一条，不打印）
             if (ClientPauseSync.TryHandle(msg)) return;
+            // 扩展文件校验（加入大厅前：EXT_IGN / EXT_WAIT / EXT_SERVER / EXT_MISMATCH）
+            if (ClientExtCheck.TryHandle(msg)) return;
             // 阶段进度（服务端报告已开始的阶段）
             if (ClientPhases.TryHandle(msg)) return;
             // 全局 flag（FLAG_SET / FLAG_ALL）
             if (HNC.Flags.FlagSync.TryHandle(msg)) return;
+            // 阵营 rank（FACTION_SET / FACTION_ALL）
+            if (HNC.Factions.FactionSync.TryHandle(msg)) return;
+            // Sequencer 效果广播（SEQ_FIRE）
+            if (HNC.Sequencer.SequencerScope.TryHandle(msg)) return;
             // 组队任务（TEAM_MSG / TEAM_START / TEAM_APPLY）
             if (ClientTeams.TryHandle(msg)) return;
             // 节点同步（共享节点状态、分享；代理过载时每 0.2 秒一条，不打印）
@@ -93,16 +99,6 @@ internal static class EventReceiver
                     break;
                 case "SAVE_REQUIRED":
                     HandleSystemMessage("SAVE_REQUIRED");
-                    break;
-                case "PLAYER_SELECT":
-                    // 其他客户端的角色选择广播
-                    var sparams = paramStr.Split(':');
-                    SelectPlayerCommand.OnPlayerSelectEvent(new[] { "", "", sparams.Length > 0 ? sparams[0] : "",
-                        sparams.Length > 1 ? sparams[1] : "", sparams.Length > 2 ? sparams[2] : "" });
-                    break;
-                case "MISSION_READY":
-                    // 私有支线任务满员，所有角色已分配
-                    SelectPlayerCommand.HandleMissionReady(paramStr);
                     break;
                 default:
                     Console.WriteLine($"[EventRecv] Unknown event type: {eventType}");
@@ -165,14 +161,17 @@ internal static class EventReceiver
         }
 
         // ── 服务端是否有该玩家存档（HELLO 握手时确定） ──
-        else if (msg == "HAS_SAVE")
+        else if (msg == "HAS_SAVE" || msg.StartsWith("HAS_SAVE:"))
         {
+            // HAS_SAVE:{版本}:{哈希}——登录时和本地存档比新旧
+            SaveStamps.ServerStampRaw = msg.Length > "HAS_SAVE:".Length ? msg.Substring("HAS_SAVE:".Length) : null;
             ClientPluginMain.HasServerSave = true;
             ClientPluginMain.ServerReportedNoSave = false;
             Console.WriteLine("[EventRecv] HAS_SAVE: 服务端有该玩家存档，等待传输...");
         }
         else if (msg == "NO_SAVE")
         {
+            SaveStamps.ServerStampRaw = null;
             ClientPluginMain.HasServerSave = false;
             ClientPluginMain.ServerReportedNoSave = true;
             Console.WriteLine("[EventRecv] NO_SAVE: 新玩家，跳过存档传输");
@@ -815,54 +814,27 @@ internal static class EventReceiver
     {
         try
         {
-            byte[]? data = null;
-            string username = "unknown";
-
-            var os = OS.currentInstance;
-            if (os != null && !string.IsNullOrEmpty(os.SaveGameUserName))
+            // 游戏在运行：存一次档，等后台线程写完再传（SaveStamps.Update）
+            if (OS.currentInstance != null && !string.IsNullOrEmpty(OS.currentInstance.SaveGameUserName))
             {
-                // 遍历所有 StorageMethod 找存档（修复 [0] 指向不确定的问题）
-                os.saveGame();
-                using var stream = SaveFileHelper.GetReadStream(os.SaveGameUserName);
-                if (stream != null)
-                {
-                    var mem = new System.IO.MemoryStream();
-                    stream.CopyTo(mem);
-                    data = mem.ToArray();
-                    username = os.SaveUserAccountName ?? os.SaveGameUserName.Replace("save_", "").Replace(".xml", "");
-                }
+                SaveStamps.RequestUpload();
+                return;
             }
 
-            if (data == null)
-            {
-                // 游戏未运行：从文件读取（HHBS 路径）
-                var server = ClientPluginMain.SelectedServer;
-                var account = ClientPluginMain.SelectedAccount;
-                if (account != null && !string.IsNullOrEmpty(account.SaveFilePath) && File.Exists(account.SaveFilePath))
-                {
-                    data = File.ReadAllBytes(account.SaveFilePath);
-                    username = account.GameUsername ?? "unknown";
-                }
-            }
-
-            if (data == null || data.Length == 0)
+            // 游戏未运行：从文件读取（HHBS 路径）
+            var account = ClientPluginMain.SelectedAccount;
+            if (account == null || string.IsNullOrEmpty(account.SaveFilePath) || !File.Exists(account.SaveFilePath))
             {
                 Console.WriteLine("[EventRecv] No local save data to upload");
                 return;
             }
-
-            var b64 = Convert.ToBase64String(data);
-            int chunkSize = 60000;
-            int total = (b64.Length + chunkSize - 1) / chunkSize;
-            int upSeq = EventForwarderClient.GetNextUploadSeq();
-            for (int i = 0; i < total; i++)
+            byte[] data = File.ReadAllBytes(account.SaveFilePath);
+            if (data.Length == 0)
             {
-                int start = i * chunkSize;
-                int len = Math.Min(chunkSize, b64.Length - start);
-                ClientNetworkManager.Send($"SAVE_DATA_CHUNK:{i}:{total}:{upSeq}:{username}:{b64.Substring(start, len)}");
+                Console.WriteLine("[EventRecv] No local save data to upload");
+                return;
             }
-            ClientNetworkManager.Send($"SAVE_DATA_DONE:{total}:{upSeq}");
-            Console.WriteLine($"[EventRecv] Local save uploaded to server: {data.Length} bytes ({total} chunks)");
+            SaveStamps.UploadLocal(data, account.GameUsername ?? "unknown");
         }
         catch (Exception ex)
         {

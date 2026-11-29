@@ -88,9 +88,15 @@ namespace HNC.Chat
 
         public static SendPlan Parse(string input, IChatWorld world)
         {
+            return Parse(input, world, MaxLength);
+        }
+
+        /// <summary>maxLength：邮件正文比聊天长</summary>
+        public static SendPlan Parse(string input, IChatWorld world, int maxLength)
+        {
             if (string.IsNullOrWhiteSpace(input)) return Fail("消息不能为空");
             input = input.Replace("\r\n", "\n").Replace('\r', '\n');
-            if (input.Length > MaxLength) return Fail("消息太长（最多 " + MaxLength + " 字符）");
+            if (input.Length > maxLength) return Fail("消息太长（最多 " + maxLength + " 字符）");
 
             var plan = new SendPlan();
             var lines = new List<string>();

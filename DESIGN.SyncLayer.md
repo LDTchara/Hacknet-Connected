@@ -1,6 +1,6 @@
 # HNC 同步中间层（Sync Layer）设计草案
 
-> 状态：**M0 已编译并通过 55 个单元测试**；**M2 原版 Daemon 适配器已编译，文件夹同步核心有单元测试（66 个通过）**；**M1 传输层已接入 ClientPlugin / ServerPlugin / 终端（已写，未编译、未在游戏里验证）**。
+> 状态：**M0 已编译并通过 55 个单元测试**；**M2 原版 Daemon 适配器已编译，文件夹同步核心有单元测试（66 个通过）**；**M1 传输层已接入 ClientPlugin / ServerPlugin / 终端（编译通过，未在游戏里验证）**。
 > 面向 mod 作者的使用说明见 `GUIDE.SyncForModAuthors.md`。
 > 目标是先定中间层，再把原版 Daemon 作为第一个内置适配器接入。
 > 日期：2026-11-23
@@ -226,7 +226,7 @@ Apply(remote data):
 已写（`HNC.Sync.Abstractions`、`HNC.Sync.Core`，netstandard2.0，不依赖游戏/Harmony）：特性、`ISyncable`、适配器/传输接口、`HncSync` 外观（无运行时则空操作）、二进制序列化 + `List`/`Dictionary`/enum、`ReflectionTarget`（含 `[XMLStorage]` 按类型名识别）、协议编解码、`SyncEngine`（轮询、DELTA 版本缺口检测 → REQ 全量、PROPOSE、待应用队列、通道）。
 
 **限制**
-- **未编译、未运行**：当前环境没有 dotnet。
+- **未运行验证**：编译通过，没有在游戏里跑过。
 - **Player 范围未打通**：服务端对单个对象只有一份字段值，没有“每玩家一份”的存储；目前 Player 范围的 DELTA/PROPOSE 都被忽略，仅 FULL 快照会发出。需要在第二期决定存储方式。
 - 没有 transport 实现、终端路由、`Tick` 调用点，也没有任何适配器。
 - 无单元测试。

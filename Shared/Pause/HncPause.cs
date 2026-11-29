@@ -21,8 +21,8 @@ namespace HNC.Pause;
 /// Harmony 的规则：前置补丁跳过原方法后，后置补丁照样执行——
 /// HNC 的网络轮询、管道消息、HNC.Sync 都挂在 Game1.Update 的后置补丁上，所以暂停期间网络照常工作。
 ///
-/// 已知限制（同 Freezer）：ActionDelayer 按真实时间计时，暂停期间到期的延时动作会在恢复后一起执行；
-/// 独立线程、已在播放的音乐不会停。
+/// ActionDelayer 按真实时间计时：恢复时由 DelayerClock 把还没触发的到期时间顺延暂停的时长（Freezer 没有这一步）。
+/// 已知限制：独立线程、已在播放的音乐不会停。
 /// </summary>
 internal static class HncPause
 {
@@ -93,7 +93,12 @@ internal static class HncPause
     {
         [HarmonyPrefix]
         [HarmonyPriority(Priority.First)]
-        private static bool Prefix() => !IsPaused;
+        private static bool Prefix()
+        {
+            bool paused = IsPaused;
+            DelayerClock.Track(paused);   // 恢复的第一帧（Pump 之前）把 ActionDelayer 的到期时间顺延
+            return !paused;
+        }
     }
 
     [HarmonyPatch(typeof(Game1), "Draw", new[] { typeof(GameTime) })]

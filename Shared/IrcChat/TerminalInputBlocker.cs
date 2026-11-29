@@ -24,7 +24,7 @@ internal static class TerminalInputBlocker
     [HarmonyPatch(typeof(TextBox), "getFilteredStringInput")]
     private static bool SkipTerminalTyping(string s, ref string __result)
     {
-        if (!IrcInputBar.IsTyping) return true;
+        if (!(IrcInputBar.IsTyping || HNC.Mail.MailComposer.IsTyping)) return true;
         __result = s;
         return false;
     }
@@ -40,7 +40,7 @@ internal static class TerminalInputBlocker
     [HarmonyPatch(typeof(TextBox), nameof(TextBox.doTerminalTextField))]
     private static void AfterTerminalField(int[] __state)
     {
-        if (!IrcInputBar.IsTyping) return;
+        if (!(IrcInputBar.IsTyping || HNC.Mail.MailComposer.IsTyping)) return;
         TextBox.BoxWasActivated = false;
         TextBox.UpWasPresed = false;
         TextBox.DownWasPresed = false;

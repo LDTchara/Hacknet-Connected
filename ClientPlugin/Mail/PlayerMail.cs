@@ -34,11 +34,21 @@ internal static class PlayerMail
         public string From = "";
         public string Subject = "";
         public string Body = "";
+        public List<string> Attachments = new();
         public long ReceivedAt;
     }
 
     private static readonly List<Pending> PendingMails = new();
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
+
+    /// <summary>写信界面（Shared/Mail）接上客户端的收发</summary>
+    public static void Setup()
+    {
+        HNC.Mail.MailBus.MyId = () => ClientNetworkManager.PlayerId;
+        HNC.Mail.MailBus.Players = () => OnlinePlayers.Where(kv => kv.Key != ClientNetworkManager.PlayerId)
+            .Select(kv => (kv.Key, HNC.Lobby.PlayerDirectory.NameOf(kv.Key, kv.Value))).ToList();
+        HNC.Mail.MailBus.SendToPlayer = (id, subject, body, from, att) => Send(id, subject, body, from, att);
+    }
 
     // ── 在线列表 ──
 
@@ -58,16 +68,18 @@ internal static class PlayerMail
     // ── 发送 ──
 
     /// <summary>返回 null 表示已发出；否则是要显示给玩家的错误。</summary>
-    public static string? Send(int toId, string subject, string body)
+    public static string? Send(int toId, string subject, string body, string? from = null, List<string>? attachments = null)
     {
         if (!ClientNetworkManager.IsConnected) return "未连接到服务器";
         if (toId == ClientNetworkManager.PlayerId) return "不能给自己发邮件";
         if (string.IsNullOrWhiteSpace(subject)) return "主题不能为空";
-        if (string.IsNullOrWhiteSpace(body)) return "正文不能为空";
+        if (string.IsNullOrWhiteSpace(body) && (attachments == null || attachments.Count == 0)) return "正文不能为空";
         if (subject.Length > MaxSubjectChars) return $"主题太长（最多 {MaxSubjectChars} 字符）";
         if (body.Length > MaxBodyChars) return $"正文太长（最多 {MaxBodyChars} 字符）";
 
-        ClientNetworkManager.Send($"MAIL_SEND:{toId}:{B64(subject)}:{B64(body)}");
+        // from = 显示的发件人（登录的邮箱账户）；终端另外按连接身份记日志
+        from ??= OS.currentInstance?.defaultUser.name ?? "";
+        ClientNetworkManager.Send($"MAIL_SEND:{toId}:{B64(subject)}:{B64(body)}:{B64(from)}:{HNC.Mail.MailBus.PackAttachments(attachments)}");
         return null;
     }
 
@@ -76,8 +88,8 @@ internal static class PlayerMail
     /// <summary>MAIL:{fromId}:{b64 fromName}:{b64 subject}:{b64 body}</summary>
     public static void OnReceived(string msg)
     {
-        var p = msg.Split(new[] { ':' }, 5);
-        if (p.Length != 5) return;
+        var p = msg.Split(':');
+        if (p.Length < 5) return;
         try
         {
             PendingMails.Add(new Pending
@@ -85,6 +97,7 @@ internal static class PlayerMail
                 From = Un64(p[2]),
                 Subject = Un64(p[3]),
                 Body = Un64(p[4]),
+                Attachments = p.Length > 5 ? HNC.Mail.MailBus.UnpackAttachments(p[5]) : new List<string>(),
                 ReceivedAt = Clock.ElapsedMilliseconds,
             });
             Update(); // 能马上投递就马上投递
@@ -158,7 +171,7 @@ internal static class PlayerMail
 
         try
         {
-            mail.addMail(MailServer.generateEmail(p.Subject, p.Body, p.From), user);
+            HNC.Mail.MailBus.Deliver(mail, HNC.Mail.MailBus.Build(p.Subject, p.Body, p.From, p.Attachments), user);
             os.write($"[Mail] 收到来自 {p.From} 的邮件：{p.Subject}");
             return true;
         }
@@ -207,7 +220,7 @@ public static class SendMailCommand
 
     private static void Handle(OS os, string[] args)
     {
-        // args[0] 是命令名本身（与 selectplayer 一致）
+        // args[0] 是命令名本身
         if (args.Length >= 2 && string.Equals(args[1], "list", StringComparison.OrdinalIgnoreCase))
         {
             ListPlayers(os);

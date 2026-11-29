@@ -62,13 +62,13 @@ internal static class PlayerConfigLoader
         {
             // ─── 1. 读取 Config.tmp ───
             string configPath = Path.Combine(extPath, ConfigFileName);
-            if (!File.Exists(configPath))
+            if (!HNC.Lobby.RoleConfig.Exists(configPath))
             {
                 Console.WriteLine($"[PlayerConfig] 未找到 {configPath}，跳过角色选择配置");
                 return false;
             }
 
-            string rawContent = File.ReadAllText(configPath).Trim();
+            string rawContent = HNC.Lobby.RoleConfig.ReadAllText(configPath).Trim();
             if (string.IsNullOrWhiteSpace(rawContent))
             {
                 Console.WriteLine($"[PlayerConfig] {configPath} 内容为空，跳过");
@@ -240,10 +240,10 @@ internal static class PlayerConfigLoader
 
         try
         {
-            if (!File.Exists(configPath)) return;
+            if (!HNC.Lobby.RoleConfig.Exists(configPath)) return;
 
             bool inG = false, inP = false;
-            foreach (var rawLine in File.ReadAllLines(configPath))
+            foreach (var rawLine in HNC.Lobby.RoleConfig.ReadAllLines(configPath))
             {
                 var line = rawLine.Trim().TrimEnd(';');
                 if (line.StartsWith("@G")) { inG = true; inP = false; continue; }
@@ -294,6 +294,7 @@ internal static class PlayerConfigLoader
             var doc = XDocument.Load(playersXmlPath);
             var root = doc.Root;
             if (root == null) return;
+            HNC.Players.IpPlaceholders.LoadMain(root);   // IP 占位符：所有人都替换
 
             // 全局：Globle 组 Curr（#P1NAME#）→ RoleToUsername[组名]
             var globle = root.Element("PlayerToReplacements")?.Element("Globle");

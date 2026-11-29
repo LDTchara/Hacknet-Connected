@@ -14,6 +14,8 @@ namespace HNC.Chat
         private int _cursor;
 
         public int MaxLength { get; set; } = MessageParser.MaxLength;
+        /// <summary>最多几行（1 = 单行）。</summary>
+        public int LineLimit { get; set; } = MaxLines;
         public string Text { get { return _text; } }
         /// <summary>光标位置：0 .. Text.Length，表示"插在第几个字符之前"。</summary>
         public int Cursor { get { return _cursor; } }
@@ -66,7 +68,7 @@ namespace HNC.Chat
                 if (_text.Length >= MaxLength) break;
                 if (c == '\n')
                 {
-                    if (LineCount >= MaxLines) continue;
+                    if (LineCount >= LineLimit) continue;
                 }
                 else if (char.IsControl(c) || c == '\u007f')
                 {
