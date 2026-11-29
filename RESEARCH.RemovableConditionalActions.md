@@ -1,5 +1,7 @@
 # 研究：用标签把"挂载中"的 Action / Condition 卸载
 
+[Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
+
 > 状态：**调研结论已落地为实现，见 `README.RemovableTags.md`。** 下面保留调研过程。你的决定：条件和动作都支持；属性名用 `RemoveableTag`；不做 `RemoveWhenFlag`（等于没加载）；带 `Delay` 的待执行动作要做——用"原地换成空动作"，不删条目。 调研对象是 Hacknet 5.069 源码。
 > 需求：`<Instantly RemovableFlag="f1"/>` 这样给条件（或动作）打标签，再用 `<RemoveConditionsOrActions RemoveFlag="f1"/>` 把它们从"挂载状态"移除。
 
@@ -82,3 +84,7 @@ foreach (var set in os.ConditionalActions.Actions)
 2. 属性名：`RemovableFlag` / `RemoveFlag`（你的写法）还是改成 `Tag`，避免和 `os.Flags` 混淆？
 3. 要不要同时支持上面第 3 节的 `RemoveWhenFlag` 简单方案？
 4. 带 `Delay` 的待执行动作要不要纳入？（建议先不做。）
+
+## 相关文档
+
+- [可移除标签](README.RemovableTags.md)

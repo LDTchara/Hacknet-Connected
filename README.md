@@ -1,5 +1,7 @@
 # Hacknet-Connected（HNC）
 
+[浏览 HNC Wiki](docs/README.md) · [玩家与服主](docs/Players.md) · [扩展与 Mod 作者](docs/Authors.md) · [系统原理与维护](docs/Internals.md)
+
 让多个玩家在**同一个 Hacknet 扩展世界**里一起玩的多人联机层，基于 BepInEx / Pathfinder。
 
 - **服务端**：一个完整的 Hacknet 游戏实例，是世界状态的权威，也是一名玩家（主机）。
@@ -267,7 +269,8 @@ p1                ← 第一行：本机玩家的角色
 - 游戏程序集引用在各项目的 `libs\` 里。
 
 ### 文档索引
-[README.Lobby.md](README.Lobby.md) · [README.Teams.md](README.Teams.md) · [README.NodeSync.md](README.NodeSync.md) · [README.Flags.md](README.Flags.md) · [README.Factions.md](README.Factions.md) · [README.Sequencer.md](README.Sequencer.md) · [README.Phases.md](README.Phases.md) · [README.ScopeSystem.md](README.ScopeSystem.md) · [README.ScopeApi.md](README.ScopeApi.md) · [README.IrcChat.md](README.IrcChat.md) · [README.PlayerMail.md](README.PlayerMail.md) · [README.RemovableTags.md](README.RemovableTags.md) · [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) · [DESIGN.SyncLayer.md](DESIGN.SyncLayer.md) · [TODO.ScopeAdaptation.md](TODO.ScopeAdaptation.md)
+
+[查看完整 Wiki 文档树](docs/README.md)。
 
 ### 已知问题（摘要）
 - 大部分功能未经游戏内实测，见上方"状态"。

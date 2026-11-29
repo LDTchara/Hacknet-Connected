@@ -1,5 +1,7 @@
 # ServerClientEventsMod
 
+[Wiki 首页](../docs/README.md) / [系统原理与维护](../docs/Internals.md)
+
 Hacknet Pathfinder 事件框架 —— 一个前置库，为服务端开发提供统一的玩家操作检测事件 API。
 
 ## 架构概览
@@ -358,3 +360,7 @@ dotnet build -c Debug
 ```
 
 或使用 Visual Studio 打开 `ServerClientEventsMod.sln`。
+
+## 相关文档
+
+- [全局 Flag 与动作同步](../README.Flags.md)

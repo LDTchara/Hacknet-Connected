@@ -1,5 +1,7 @@
 # 全局 flag 与动作同步
 
+[Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
+
 > 状态：已写完，编译通过，**未实测**。
 
 ## flag：按"在哪里加的"决定给谁
@@ -48,3 +50,8 @@
 
 ## 已知限制
 - **只同步增删**：flag 的顺序不保证一致；没有同步的历史顺序。
+
+## 相关文档
+
+- [共享节点同步](README.NodeSync.md)
+- [ServerClientEventsMod](ServerClientEventsMod/README.md)

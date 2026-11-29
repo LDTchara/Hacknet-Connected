@@ -1,5 +1,7 @@
 # HNC.Sync：给 Mod 作者的适配指南
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 > 状态（2026-11-23）：API 与核心引擎已写好并有单元测试（`HNC.Sync.Tests`，66 个通过）；
 > 联机传输层（M1）**已接入 ClientPlugin / ServerPlugin / 终端，但还没有在游戏里验证**。
 > 凡是"尚未实现"或"未验证"的地方都会明确标出。
@@ -301,3 +303,8 @@ OP = HELLO / FULL / DELTA / PROPOSE / REQ / MSG
 - 没有 `XElement` 等内置序列化器（早期设计稿里写了，代码里没有）。
 - 文件夹同步里文件的**顺序**只在全量快照时保证；增量新增的文件追加在末尾。
 - 版本号只存在内存里，没有持久化。
+
+## 相关文档
+
+- [Scope API](README.ScopeApi.md)
+- [同步层设计](DESIGN.SyncLayer.md)

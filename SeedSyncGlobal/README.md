@@ -1,5 +1,7 @@
 # SeedSyncGlobal - 全局固定种子插件（v2.1.0）
 
+[Wiki 首页](../docs/README.md) / [系统原理与维护](../docs/Internals.md)
+
 全局 BepInEx 插件：在游戏启动时就把 `Utils.random` 重置为确定性种子，让多个 Hacknet 实例生成相同的世界。
 
 ## 为什么必须是全局插件
@@ -45,3 +47,7 @@ dotnet build
 
 - 同一个多人局里，所有客户端和服务端的桌面 `.seed` 文件名必须一致，否则世界不同。
 - 桌面上有多个 `.seed` 文件时只取 `Directory.GetFiles` 返回的第一个，顺序不保证，请只保留一个。
+
+## 相关文档
+
+- [同步层设计](../DESIGN.SyncLayer.md)

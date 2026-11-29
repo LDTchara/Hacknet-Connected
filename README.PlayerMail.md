@@ -1,5 +1,7 @@
 # 玩家写邮件
 
+[Wiki 首页](docs/README.md) / [玩家与服主](docs/Players.md)
+
 > 状态：`sendmail` 命令已在游戏里验证过；写信界面编译通过，**未实测**。
 
 ## 写信界面
@@ -95,3 +97,7 @@ sendmail <玩家名|编号> <主题> <正文...>   给在线玩家发邮件
 - **玩家自己的邮箱（jmail）不参与 HNC.Sync 同步**：邮箱是每玩家一份，按 World 范围同步会让所有人的邮件互相可见。NPC 邮件服务器仍然同步。等 `Player` 范围打通后再改。
 - 邮件内容只在终端内存里转手，不落盘；终端日志只记发件人和收件人，不记内容。
 - 只有 `jmail`（`netMap.mailServer`）一个投递目标；如果扩展改了玩家邮箱节点，需要它仍是 `netMap.mailServer`。
+
+## 相关文档
+
+- [IRC / DHS 聊天](README.IrcChat.md)

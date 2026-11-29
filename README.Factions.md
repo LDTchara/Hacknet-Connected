@@ -1,5 +1,7 @@
 # 阵营 rank 全局同步
 
+[Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
+
 > 状态：已写完，编译通过，**未实测**。
 
 所有玩家（客户端和服务端主机）的同一个阵营共用一个 rank 值，也就是 `Faction.playerValue`。任何一个人加分，所有人一起涨；放弃合同扣分，所有人一起扣。
@@ -60,3 +62,7 @@
 | `Shared/Factions/FactionSync.cs` | 两个插件共用：`Faction.addValue` / `contractAbbandoned` 补丁、上报、对齐 |
 | `HacknetServerTerminal/Lobby/FactionRelay.cs` | 终端：权威总值、广播、保存 |
 | `ClientPlugin/Flags/ClientFlags.cs`、`ServerPlugin/Flags/ServerFlags.cs` | 接上各自的收发 |
+
+## 相关文档
+
+- [Scope 与支线身份](README.ScopeSystem.md)

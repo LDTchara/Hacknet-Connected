@@ -1,5 +1,7 @@
 # HNC 多人适配缺口 TODO
 
+[Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
+
 > 对照基准（均为静态源码对比，**未做运行时验证**）：
 > - Hacknet 5.069 源码：`ServerTestBACKUP/Hacknet Source Code 5.069/hacknet-main`（359 个 .cs）
 > - Pathfinder 源码：`ServerTestBACKUP/Hacknet-Pathfinder-master`
@@ -199,3 +201,7 @@ P0-1 与 P1-4 的表现都是"静默不生效"，静态分析容易漏掉运行�
 - **未处理**：`OnlineSaves` 双基准、`ServerProfile.GetStoragePath` 形同虚设、`Port` 类型不一致、属性体系文档措辞分叉。这几项涉及设计取舍（用哪个基准目录、是否删除 `_Profile.xml` 约定、Port 统一成哪种类型），需要先定方案。
 - **根目录 `Players*.xml` 格式已修复**（结束标签改成 `</…>`，`#P1_IP` / `#M-P1_IP` 补上结尾 `#`；三个文件均用 XML 解析器验证通过，注释和缩进原样保留）。遗留：`PlayersCount num="2"` 旁的注释仍写"必须为3"，与数值不符。
 - **行尾**：仓库里很多文件是 CRLF，git 会警告转换为 LF；本次改动没有刻意改变行尾。
+
+## 相关文档
+
+- [Scope 与支线身份](README.ScopeSystem.md)

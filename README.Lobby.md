@@ -1,5 +1,7 @@
 # 准备大厅（开局前）
 
+[Wiki 首页](docs/README.md) / [玩家与服主](docs/Players.md)
+
 终端执行 `start` 后不再立刻开局，而是先开放准备大厅：等客户端加入、所有人准备好之后，服务端先进入游戏，准备完毕后再放客户端进来。
 
 > 状态：大厅、聊天、全员暂停 / 掉线原地重连、阶段预设（见 README.Phases.md）已写完，**未实测**。
@@ -223,3 +225,8 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 | `HacknetServerTerminal/Network/NetworkManager.cs` | HELLO 临时登记、`CompleteIdentity`、大厅消息转发 |
 | `ServerPlugin/Lobby/` | 服务端大厅界面，开局后检测"准备完毕" |
 | `ClientPlugin/Lobby/` | 客户端大厅界面，登录 → 加入大厅 → 进入游戏 |
+
+## 相关文档
+
+- [阶段预设](README.Phases.md)
+- [组队任务](README.Teams.md)

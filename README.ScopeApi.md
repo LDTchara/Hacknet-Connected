@@ -1,5 +1,7 @@
 # Scope 通用层：给自定义 mod 用的 players / group
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 > 状态：已写完，编译通过，**未实测**。
 
 HNC 的剧情对象（Action、Condition、Goal、任务函数）可以写 `players="p1"` 或 `group="heist" players="1"`，决定"谁执行"。现在这套判断对外开放：你的 mod 可以问"这件事归不归我"，可以给自己的对象登记范围，也可以让 HNC 替你门控方法。
@@ -145,3 +147,8 @@ CommandManager.RegisterCommand("overclock", (os, args) =>
 | `HNC.Sync.Abstractions/HncScope.cs` | 公开 API：`HncScope`、`ScopeTag`、`IHncScopeRuntime` |
 | `Shared/Scope/ScopeHost.cs` | 宿主实现（两个插件共用）；外部程序集的 Condition / Goal / Action 门控 |
 | `ClientPlugin/ClientPluginMain.cs`、`ServerPlugin/ServerPlugin.cs` | `Load()` 里设置 `HncScope.Runtime`，接上各自的 ScopeManager 和身份 |
+
+## 相关文档
+
+- [Scope 与支线身份](README.ScopeSystem.md)
+- [HNC.Sync 接入指南](GUIDE.SyncForModAuthors.md)

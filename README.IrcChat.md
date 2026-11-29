@@ -1,5 +1,7 @@
 # IRC / DHS 发消息（输入栏 + sendto）
 
+[Wiki 首页](docs/README.md) / [玩家与服主](docs/Players.md)
+
 > 状态：第一、二部分都已写，编译通过，**未实测**。
 
 ## 用法
@@ -202,3 +204,7 @@ dotnet build ClientPlugin/ClientPlugin.csproj -p:SingleDll=true
 - **限制**：`HNC.*` 的类型成了插件程序集的一部分，第三方 mod 引用独立的 `HNC.Sync.Abstractions.dll` / `HNC.Chat.Core.dll` 时绑不到它们。
 - `SeedSyncGlobal.dll` 仍然是单独的（它在全局 `BepInEx\plugins`，不在扩展的 `Plugins` 里）。
 - 切换普通构建和单 dll 构建时 `obj` 会被重新还原，第一次会慢一点。
+
+## 相关文档
+
+- [玩家邮件](README.PlayerMail.md)

@@ -1,5 +1,7 @@
 # Hacknet-Connected — Scope 系统与支线角色分配
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 ## 概述
 
 本版本引入了 **Scope（执行范围）系统**，允许在 Hacknet 的 Action、Condition、Mission、Goal 上标记 `players` 和 `group` 属性，实现**多玩家协作时各客户端只执行自己的那部分逻辑**。
@@ -248,3 +250,11 @@ ScopeManager
 - 所有 `EVENT:` 消息（含 `PLAYER_SELECT`、`MISSION_READY`）由服务端自动广播
 - 服务端只做中继和日志记录，不参与 scope 过滤
 - 每个客户端独立判断 scope，匹配则执行，不匹配则跳过
+
+## 相关文档
+
+- [组队任务](README.Teams.md)
+- [Scope API](README.ScopeApi.md)
+- [Sequencer](README.Sequencer.md)
+- [Scope 待办](TODO.ScopeAdaptation.md)
+- [阵营 Rank 同步](README.Factions.md)

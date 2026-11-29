@@ -1,5 +1,7 @@
 # 可移除标签：卸载挂载中的条件 / 动作
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 > 状态：已写，编译通过，**未实测**。调研和取舍过程见 `RESEARCH.RemovableConditionalActions.md`。
 
 ## 用法
@@ -53,3 +55,7 @@
 - `RemoveableTag` 与任务进度标记（`os.Flags`，`HasFlags` / `AddFlags` 用的）**不是同一个东西**。
 - 如果 Pathfinder 自己的 `GetSaveString` 内部又调了 `GetSaveElement`，属性可能写出两遍；字符串版本里已经做了"已有则不再加"的保护。
   Scope 的 `players` / `group` 写回没有这个保护，如果出现重复属性，是同一个原因。
+
+## 相关文档
+
+- [可移除标签研究](RESEARCH.RemovableConditionalActions.md)

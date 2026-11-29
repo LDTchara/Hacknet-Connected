@@ -1,5 +1,7 @@
 # Sequencer：按玩家配置、多人一起启动、多个 Sequencer
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 > 状态：已写完，编译通过，**未实测**。回档是这里面风险最大的一块，建议最先单独测。
 
 ## 1. 按玩家写配置
@@ -86,3 +88,7 @@
 | `Shared/Sequencer/SequencerProtocol.cs` | 协议 |
 | `HacknetServerTerminal/Lobby/SequencerRelay.cs` | 终端：会话、快照、回档 |
 | `ServerPlugin/Lobby/ServerLobby.cs` | 主机的快照和回档 |
+
+## 相关文档
+
+- [Scope 与支线身份](README.ScopeSystem.md)

@@ -1,5 +1,7 @@
 # HNC 同步中间层（Sync Layer）设计草案
 
+[Wiki 首页](docs/README.md) / [系统原理与维护](docs/Internals.md)
+
 > 状态：**M0 已编译并通过 55 个单元测试**；**M2 原版 Daemon 适配器已编译，文件夹同步核心有单元测试（66 个通过）**；**M1 传输层已接入 ClientPlugin / ServerPlugin / 终端（编译通过，未在游戏里验证）**。
 > 面向 mod 作者的使用说明见 `GUIDE.SyncForModAuthors.md`。
 > 目标是先定中间层，再把原版 Daemon 作为第一个内置适配器接入。
@@ -289,3 +291,8 @@ Apply(remote data):
 3. **载荷格式**：沿用文本 + base64（推荐，改动最小），还是此时就改成二进制帧？
 4. **Player 作用域的身份**：用 `playerId`（服务端分配、稳定）还是 `SelectPlayerConfig`（角色名 p1/p2）？推荐 `playerId` 做路由、角色名只做 Scope 门控，两者在握手时建立映射。
 5. **原版 Daemon 快照用存档序列化**是否可接受？代价是体积偏大（如大 MailServer），收益是一次覆盖全部原版和 PF Daemon。
+
+## 相关文档
+
+- [HNC.Sync 接入指南](GUIDE.SyncForModAuthors.md)
+- [SeedSyncGlobal](SeedSyncGlobal/README.md)

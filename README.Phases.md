@@ -1,5 +1,7 @@
 # 阶段预设（给扩展作者）
 
+[Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
+
 把任务流程切成 A → B → C … 多个阶段，按角色给每个阶段准备一份"预设"。
 玩家在游戏已经开始后才加入时，可以在准备大厅里从**自己角色**的预设中挑一个：
 - **正在进行的阶段**：点 Join now，立即用这个预设开新游戏。
@@ -98,3 +100,7 @@
 | `HacknetServerTerminal/Lobby/LobbyManager.cs` | 记录阶段进度，转给大厅成员，新成员加入时补发 |
 | `ClientPlugin/Phases/ClientPhases.cs` | 列出本角色的预设、玩家的选择、开新游戏时应用预设 |
 | `ClientPlugin/Lobby/ClientLobbyScreen.cs` | 大厅里的预设选择列表 |
+
+## 相关文档
+
+- [大厅与全员暂停](README.Lobby.md)
