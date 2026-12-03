@@ -140,6 +140,7 @@ internal static class CreateAccountPatch
         IsServerLaunch = false;
 
         Console.WriteLine("[CreateAccount] SERVER LAUNCH PATH");
+        ServerPhases.RestoreExtensionInfo();   // 上一次开局阶段预设对 ExtensionInfo 的改动
 
         // ════════════════════════════════════════════════════════
         // 种子注入：在 new OS() 之前生成种子并注入 Utils.random
@@ -261,6 +262,20 @@ internal static class CreateAccountPatch
         // 遍历所有 StorageMethod 找有效存档（修复 [0] 指向不确定的问题）
         bool saveExists = !string.IsNullOrEmpty(filePath)
             && SaveFileHelper.SaveExists(filePath);
+
+        // 主机在大厅里选了开局阶段：备份并删掉现有存档，按主机角色的预设开新游戏
+        if (ServerPhases.LaunchPhase != null)
+        {
+            if (saveExists)
+            {
+                ServerPhases.BackupAndRemoveHostSave(filePath);
+                saveExists = false;
+            }
+            OS.WillLoadSave = false;
+            string hostRole = ServerLobby.State?.HostRole is { Length: > 0 } lr ? lr : ServerPlugin.SelectPlayerConfig ?? "";
+            if (ExtensionLoader.ActiveExtensionInfo != null)
+                ServerPhases.ApplyLaunchPreset(ExtensionLoader.ActiveExtensionInfo, hostRole.Trim().TrimEnd(';'));
+        }
 
         if (saveExists)
         {

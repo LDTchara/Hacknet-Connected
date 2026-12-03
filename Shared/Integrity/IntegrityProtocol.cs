@@ -14,7 +14,16 @@ namespace HNC.Integrity;
 //               EXT_OFF                    服务端没有提供清单（不检查）
 // 客户端 → 终端：LOBBY_JOIN:{b64 账户名}::{摘要}   （掉线原地重连的 LOBBY_JOIN:…:resume 不检查）
 // 摘要不一致时，终端 → 客户端：EXT_SERVER:{序号}:{总数}:{b64 片段}（服务端清单，分段）…，最后 EXT_MISMATCH
-//     不加入大厅；客户端逐个文件比对后显示差异并断开。
+//     不加入大厅；客户端逐个文件比对后显示差异（连接保持，可以从服务端拉取）。
+//
+// 从服务端拉取不一致的文件（客户端确认后）：
+// 客户端 → 终端：EXT_PULL:{b64 路径列表，'\n' 分隔，小写，和清单一致}
+// 终端 → 服务端游戏：EXT_PULL:{peerId}:{b64 路径列表}            终端只转发服务端清单里有的路径
+// 服务端游戏 → 终端 → 客户端（终端去掉 peerId 再转）：
+//   EXT_PULL_BEGIN:{peerId}:{文件数}:{总字节数}
+//   EXT_FILE:{peerId}:{文件序号}:{块序号}:{块数}:{b64 真实大小写的相对路径}:{b64 这一块的字节}
+//   EXT_PULL_END:{peerId}:{1|0}:{b64 说明}
+// 客户端收齐后：原文件和多余文件移到 OnlineSaves/ExtBackup/，新文件放进扩展目录，然后重新校验。
 
 internal static class IntegrityProtocol
 {
@@ -28,6 +37,32 @@ internal static class IntegrityProtocol
     public const string Mismatch = "EXT_MISMATCH";
 
     public const int ChunkSize = 50000;
+
+    public const string Pull = "EXT_PULL:";
+    public const string PullBegin = "EXT_PULL_BEGIN:";
+    public const string File = "EXT_FILE:";
+    public const string PullEnd = "EXT_PULL_END:";
+
+    /// <summary>拉取文件时每块的原始字节数（base64 后约 64 KB）</summary>
+    public const int FileChunkBytes = 48 * 1024;
+
+    /// <summary>可执行代码（拉取前要单独确认）</summary>
+    public static bool IsExecutable(string path)
+    {
+        string p = (path ?? "").ToLowerInvariant();
+        return p.EndsWith(".dll") || p.EndsWith(".exe");
+    }
+
+    /// <summary>相对路径是否安全：不能是绝对路径，不能有 ".."</summary>
+    public static bool IsSafeRelative(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+        string p = path.Replace('\\', '/');
+        if (p.StartsWith("/") || p.Contains(":")) return false;
+        foreach (var seg in p.Split('/'))
+            if (seg == "..") return false;
+        return true;
+    }
 
     public static string ToB64(string s) => Convert.ToBase64String(Encoding.UTF8.GetBytes(s ?? ""));
 

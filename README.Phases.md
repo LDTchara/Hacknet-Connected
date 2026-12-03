@@ -30,6 +30,18 @@
 
 角色优先用大厅里选的主线角色；没有选时读扩展根目录 `Config.tmp` 的第一行（如 `p1`）。
 
+## 主机开局前选阶段
+
+开局前，主机可以在服务端的大厅界面里选 **Start from**：默认是 **Normal start**（照常开局、照常读存档），也可以选某个阶段（只列出有预设的阶段）。
+
+选了阶段，这次开局就是"从这个阶段重开世界"：
+- **所有人开新游戏**：主机和开局时在大厅里的客户端，都按自己角色在这一阶段的预设开新游戏。某个角色在这一阶段没有预设，就从扩展默认起点开新游戏。
+- **旧存档备份**：主机的存档备份到游戏程序目录的 `HNC_Backups/`，客户端的本地存档照常备份成 `*.stale-*.bak`。
+- **终端的全局状态清空**：这个服务器的存档、全局 flag、阵营值和剧情去重记录、组队、Sequencer 快照，都移到终端的 `Storage/Backups/{服务器}_{时间}/`，然后全局 flag 设为这一阶段**各角色预设 flag 的并集**。
+- **只作用一次**：服务端进入游戏后选择就清掉。之后掉线重连、中途加入都照常处理，不会再重置。
+- 改选阶段会让所有人取消准备，聊天里会提示这次的开局方式。
+- 阶段的标题和说明显示在大厅里（进游戏前），只能用英文。
+
 ## 阶段定义：`HNC_Phases.xml`
 
 放在扩展根目录（也可以放 `HNC/Phases.xml`）：
@@ -100,6 +112,9 @@
 | `HacknetServerTerminal/Lobby/LobbyManager.cs` | 记录阶段进度，转给大厅成员，新成员加入时补发 |
 | `ClientPlugin/Phases/ClientPhases.cs` | 列出本角色的预设、玩家的选择、开新游戏时应用预设 |
 | `ClientPlugin/Lobby/ClientLobbyScreen.cs` | 大厅里的预设选择列表 |
+| `ServerPlugin/Lobby/ServerLobbyScreen.cs`、`ServerLobby.SetStartPhase` | 主机开局前选阶段 |
+| `HacknetServerTerminal/Lobby/LobbyManager.cs`（`StartFresh`） | 从选定阶段重开：备份并清空终端的全局状态 |
+| `ServerPlugin/Phases/ServerPhases.cs`（`ApplyLaunchPreset`） | 主机按预设开新游戏 |
 
 ## 相关文档
 

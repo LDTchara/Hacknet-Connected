@@ -31,6 +31,9 @@ internal static class LobbyManager
     /// <summary>全员准备后发给游戏进程的开局消息（start 时生成好）</summary>
     private static string _launchMsg = "";
 
+    /// <summary>主机选的开局阶段带来的全局 flag（各角色预设 flag 的并集）</summary>
+    private static List<string> _startFlags = new();
+
     /// <summary>大厅所属的服务器名（玩家数据按服务器分文件）</summary>
     private static string _serverName = "";
 
@@ -82,6 +85,8 @@ internal static class LobbyManager
             _state.Capacity = Math.Max(0, profile.PlayersCount);
             _state.HostReady = false;
             _state.HostRole = "";
+            _state.StartPhase = "";
+            _startFlags = new List<string>();
             _state.Roles.Clear();
             _state.HostName = profile.HostAccountName;
             _state.Members.Clear();
@@ -302,6 +307,32 @@ internal static class LobbyManager
             }
             return;
         }
+        if (msg.StartsWith(LobbyProtocol.PhasePick, StringComparison.Ordinal))
+        {
+            var p = msg.Substring(LobbyProtocol.PhasePick.Length).Split(':');
+            string id = p.Length > 0 ? LobbyProtocol.FromB64(p[0]).Trim() : "";
+            string title = p.Length > 1 ? LobbyProtocol.FromB64(p[1]).Trim() : "";
+            var flags = (p.Length > 2 ? LobbyProtocol.FromB64(p[2]) : "")
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(f => f.Trim()).Where(f => f.Length > 0).Distinct().ToList();
+            lock (_lock)
+            {
+                if (_state.Phase != LobbyPhase.Lobby || _state.StartPhase == id) return;
+                _state.StartPhase = id;
+                _startFlags = id.Length > 0 ? flags : new List<string>();
+                // 开局方式变了：所有人取消准备，确认一下
+                _state.HostReady = false;
+                foreach (var m in _state.Members) m.Ready = false;
+                AddSystemChat(id.Length > 0
+                    ? $"The server will restart the world from phase: {(title.Length > 0 ? title : id)}. Everyone starts a new game from it (old saves are backed up)."
+                    : "The server will start normally (no phase).");
+                Console.WriteLine(id.Length > 0
+                    ? $"[大厅] 开局阶段：{id}（{title}），预设 flag {_startFlags.Count} 个。开局时会备份并清空这个服务器的存档和全局状态"
+                    : "[大厅] 不选开局阶段，照常开局");
+                BroadcastState();
+                Evaluate();
+            }
+            return;
+        }
         if (msg.StartsWith(LobbyProtocol.Ready, StringComparison.Ordinal))
         {
             bool ready = msg.Substring(LobbyProtocol.Ready.Length) == "1";
@@ -362,6 +393,8 @@ internal static class LobbyManager
                 _launchTimer = null;
                 CancelPrompt();
                 _state.Phase = LobbyPhase.InGame;
+                _state.StartPhase = "";
+                _startFlags = new List<string>();
                 Console.WriteLine($"[大厅] 服务端已准备完毕，通知 {_state.Count} 个客户端进入游戏");
                 BroadcastState();
                 foreach (var peer in _peers.Values)
@@ -452,8 +485,25 @@ internal static class LobbyManager
         _promptCount = -1;
         _launchAborted = false;
         Console.WriteLine($"[大厅] {reason}，服务端开始进入游戏...（{LaunchTimeoutSeconds} 秒内没进入就撤回大厅，也可以用 lobby reset）");
-        SendToMod(_launchMsg);
         BroadcastState();
+        if (_state.StartPhase.Length == 0)
+        {
+            SendToMod(_launchMsg);
+        }
+        else
+        {
+            // 从选定阶段重开世界：清空在大厅锁外做（各项全局状态的服务约定不在大厅锁里调用），
+            // 做完再让服务端进游戏；LAUNCH_SERVER 末尾带上阶段 id
+            string phase = _state.StartPhase;
+            var flags = _startFlags.ToList();
+            string launch = $"{_launchMsg}:{LobbyProtocol.ToB64(phase)}";
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { StartFresh(phase, flags); }
+                catch (Exception ex) { Console.WriteLine($"[大厅] 清空全局状态失败: {ex}"); }
+                SendToMod(launch);
+            });
+        }
 
         int id = ++_launchId;
         _launchTimer?.Dispose();
@@ -603,6 +653,67 @@ internal static class LobbyManager
 
     /// <summary>玩家名 → 之前选过的角色（按服务器保存，重连 / 终端重开后自动拿回）</summary>
     private static readonly Dictionary<string, string> _reservedRoles = new(StringComparer.OrdinalIgnoreCase);
+
+    // ═══════════════════════════════════════════════ 从选定阶段重开世界
+
+    private static string CleanName(string s)
+    {
+        foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+        return s;
+    }
+
+    /// <summary>
+    /// 开局阶段：备份并清空这个服务器的存档、全局 flag、阵营值和剧情去重记录、组队、Sequencer 快照，
+    /// 全局 flag 设为预设的 flag；通知已加入的客户端丢掉加入时收到的旧状态。在大厅锁外调用。
+    /// </summary>
+    private static void StartFresh(string phase, List<string> flags)
+    {
+        string server = _serverName;
+        string backup = Path.Combine("Storage", "Backups", $"{CleanName(server)}_{DateTime.Now:yyyyMMdd-HHmmss}");
+        Directory.CreateDirectory(backup);
+        int moved = 0;
+
+        void MoveDir(string src, string name)
+        {
+            if (!Directory.Exists(src)) return;
+            Directory.Move(src, Path.Combine(backup, name));
+            moved++;
+        }
+        void MoveFile(string src, string name)
+        {
+            if (!File.Exists(src)) return;
+            File.Move(src, Path.Combine(backup, name));
+            moved++;
+        }
+
+        MoveDir(Path.Combine("Storage", "Saves", CleanName(server)), "Saves");
+        MoveDir(Path.Combine("Storage", "Snapshots", CleanName(server)), "Snapshots");
+        MoveFile(Path.Combine("Storage", "Flags", $"{server}.txt"), "Flags.txt");
+        MoveFile(Path.Combine("Storage", "Factions", $"{server}.txt"), "Factions.txt");
+        MoveFile(Path.Combine("Storage", "Factions", $"{server}.events.txt"), "Factions.events.txt");
+        MoveFile(Path.Combine("Storage", "Teams", $"{server}.txt"), "Teams.txt");
+        // 旧格式的存档放在 Storage/Saves 根目录、不分服务器，SaveStore 找不到时会用它：这个服务器以后不再用
+        Directory.CreateDirectory(Path.Combine("Storage", "Saves", CleanName(server)));
+        File.WriteAllText(Path.Combine("Storage", "Saves", CleanName(server), SaveStore.NoLegacyMarker), phase);
+
+        FlagRelay.Open(server);
+        FlagRelay.Seed(flags);
+        FactionRelay.Open(server);
+        TeamManager.Open(server);
+        SequencerRelay.Reset();
+        Console.WriteLine($"[大厅] 从阶段 {phase} 重开世界：已备份 {moved} 项到 {backup}，全局 flag 设为 {flags.Count} 个");
+
+        List<(NetPeer Peer, int Pid)> members;
+        lock (_lock)
+            members = _byPeer.Where(kv => _peers.ContainsKey(kv.Key)).Select(kv => (_peers[kv.Key], kv.Value.PlayerId)).ToList();
+        foreach (var (peer, pid) in members)
+        {
+            NetworkManager.SendTo(peer, LobbyProtocol.Fresh);
+            FlagRelay.SendAllTo(peer);
+            FactionRelay.SendAllTo(peer);
+            TeamManager.OnPlayerJoined(peer, pid);
+        }
+    }
 
     private static string RolesFile => Path.Combine("Storage", "Roles", $"{_serverName}.txt");
 

@@ -28,11 +28,19 @@
 1. **服务端**：开放大厅时，服务端游戏在后台算出扩展目录里每个文件的 MD5（全量清单），连同根目录 `.ign` 的内容一起发给终端。终端控制台会打印文件数和摘要。
 2. **客户端**：连上后先向终端要服务端的 `.ign`，按**服务端的**规则排除路径，算自己的清单摘要。客户端自己的 `.ign` 不起作用。
 3. **终端比对**：摘要一致才允许加入。不一致时把服务端清单发给客户端，不让加入。
-4. **客户端显示差异**：客户端逐个文件比对后，在大厅界面列出差异，然后断开连接，不会自动重连。完整列表在日志里。
+4. **客户端显示差异**：客户端逐个文件比对后，在大厅界面列出差异，不加入大厅。完整列表在日志里。
    - `DIFFERENT`：内容不同；
    - `MISSING`：服务端有、你没有；
    - `EXTRA`：你有、服务端没有。
-   修好文件后点 **Check Again** 重新检查。
+   自己修好文件后点 **Check Again** 重新检查，或者直接从服务端下载（见下）。
+
+**从服务端下载**：差异界面上点 **Download from server**。
+1. 先列出要下载的文件（`DIFFERENT` 和 `MISSING`）和要移走的文件（`EXTRA`），确认后才开始。dll / exe 标成红色的 `[CODE]`：它们是会在你游戏里运行的程序，只有信任这个服务端时才下载。
+2. 终端只转发服务端清单里有的路径；服务端游戏在后台读文件、分块发回，界面显示进度。
+3. 收齐后，扩展目录里被替换的原文件和多余的文件都**移到** `OnlineSaves/ExtBackup/{时间}/`，不直接删除。
+4. 没有替换 dll / exe 时自动重新检查并加入；替换了的话要**重启 Hacknet**，新代码才会加载。
+- 校验不通过后连接会保持着，下载就走这条连接。连接断了的话先点 Check Again 再下载。
+- `.ign` 排除的文件和 HNC 自己的插件不会下载。
 
 **`.ign`**（放在扩展根目录，每行一条要排除的路径，相对扩展根目录，不区分大小写）：
 
@@ -219,6 +227,7 @@ Music/**/*.ogg      * 匹配一段路径里的任意字符，** 跨目录，? �
 | `Shared/Lobby/LobbyUi.cs` | 两个大厅界面共用的绘制代码 |
 | `Shared/Lobby/PlayerDirectory.cs` | 玩家目录：编号 → 角色、游戏内名字 |
 | `Shared/Integrity/`、`HacknetServerTerminal/Lobby/ExtIntegrity.cs`、`ClientPlugin/Lobby/ClientExtCheck.cs` | 扩展文件校验 |
+| `ClientPlugin/Lobby/ClientExtPull.cs`、`ServerPlugin/Lobby/ServerExtServe.cs` | 从服务端下载扩展文件 |
 | `ClientPlugin/Persistence/SaveStamps.cs`、`HacknetServerTerminal/Network/SaveStore.cs` | 存档版本戳 |
 | `ClientPlugin/Persistence/OnlineSaves.cs` | 客户端数据目录 |
 | `ServerPlugin/Network/ServerManager.cs`、`HacknetServerTerminal/Program.cs` | 管道与重连 |

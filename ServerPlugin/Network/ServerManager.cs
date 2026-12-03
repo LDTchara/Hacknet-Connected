@@ -310,6 +310,7 @@ internal static class ServerManager
             if (HNC.Sequencer.SequencerScope.TryHandle(msg)) continue;
             if (ServerSync.TryHandlePipeMessage(msg)) continue;
             if (ServerMail.TryHandlePipeMessage(msg)) continue;
+            if (ServerExtServe.TryHandlePipeMessage(msg)) continue;
             if (ServerLobby.TryHandlePipeMessage(msg)) continue;
             if (ServerPause.TryHandlePipeMessage(msg)) continue;
 
@@ -465,6 +466,18 @@ internal static class ServerManager
         var accountName = parts[2];
         var accountPass = parts[3];
         var port = parts[4];
+
+        // 主机在大厅里选了开局阶段：所有人从这个阶段重开世界（终端已经清空了全局状态）
+        string phase = parts.Length > 5 ? HNC.Lobby.LobbyProtocol.FromB64(parts[5]).Trim() : "";
+        ServerPhases.LaunchPhase = phase.Length > 0 ? phase : null;
+        if (phase.Length > 0)
+        {
+            // 丢掉上一局留在内存里的全局 flag / 阵营值 / 组队身份（进入游戏后终端会补发新的）
+            HNC.Flags.FlagSync.Reset();
+            HNC.Factions.FactionSync.Reset();
+            HNC.Teams.TeamPlayer.ResetIdentities();
+            Console.WriteLine($"[HandleLaunch] 从阶段 {phase} 重开世界");
+        }
 
         Console.WriteLine($"[HandleLaunch] server={serverName} account={accountName} port={port}");
 

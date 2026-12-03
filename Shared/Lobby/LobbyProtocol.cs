@@ -40,6 +40,12 @@ namespace HNC.Lobby;
 //                                         客户端选了角色才能准备；开局后只有还没角色的人（中途加入）能选。
 //   角色按玩家名保留（终端 Storage/Roles），重连、终端重开后自动拿回。
 //
+// 开局阶段（扩展有 HNC_Phases.xml 时）
+//   LOBBY_PHASE_PICK:{b64 id}:{b64 标题}:{b64 flag,…}   服务端游戏 → 终端：开局前选阶段（空 id = 不选）。所有人取消准备。
+//   开局时终端备份并清空这个服务器的存档、全局 flag、阵营值、组队、Sequencer 快照，全局 flag 设为预设的 flag；
+//   给已加入的客户端发 LOBBY_FRESH 和新的 FLAG_ALL；LAUNCH_SERVER 末尾多一段 {b64 阶段 id}。
+//   各方按自己角色的预设开新游戏（没有预设的角色从扩展默认起点开始）。
+//
 // 聊天（任何阶段，只有已加入的成员和服务端能发）
 //   LOBBY_CHAT:{b64 文字}                  客户端 → 终端、服务端游戏 → 终端
 //   LOBBY_CHAT_MSG:{playerId}:{b64 名字}:{b64 文字}
@@ -89,6 +95,13 @@ internal sealed class LobbyState
     /// <summary>可选的主线角色；空 = 扩展没定义角色（不需要选）</summary>
     public List<string> Roles = new();
 
+    /// <summary>
+    /// 主机选的开局阶段（HNC_Phases.xml 的阶段 id）；空 = 从扩展默认起点开始 / 照常读存档。
+    /// 非空时这次开局是"从这个阶段重开世界"：所有人按各自角色的预设开新游戏（旧存档备份），
+    /// 终端的全局状态清空后以预设的 flag 起步。服务端进入游戏后清空。
+    /// </summary>
+    public string StartPhase = "";
+
     /// <summary>客户端都选好了角色（扩展没定义角色时恒为 true）</summary>
     public bool RolesComplete => Roles.Count == 0 || Members.All(m => m.Role.Length > 0);
 
@@ -112,7 +125,7 @@ internal sealed class LobbyState
     public bool IsFull => Capacity <= 0 || Members.Count >= Capacity;
 
     /// <summary>
-    /// LOBBY_STATE:{阶段}:{上限}:{主机已准备 0|1}:{b64 主机名}:{成员列表}:{b64 可选角色,…}:{b64 主机角色}
+    /// LOBBY_STATE:{阶段}:{上限}:{主机已准备 0|1}:{b64 主机名}:{成员列表}:{b64 可选角色,…}:{b64 主机角色}:{b64 开局阶段}
     /// 成员列表：{playerId}.{0|1}.{b64 名字}.{b64 角色}.{b64 游戏内名字}，用逗号分隔；没有成员时为空。
     /// 名字用 base64，避免名字里的冒号、逗号、点号破坏格式。
     /// </summary>
@@ -121,7 +134,7 @@ internal sealed class LobbyState
         var list = string.Join(",", Members.Select(m =>
             $"{m.PlayerId}.{(m.Ready ? 1 : 0)}.{LobbyProtocol.ToB64(m.Name)}.{LobbyProtocol.ToB64(m.Role)}.{LobbyProtocol.ToB64(m.GameName)}"));
         return $"{LobbyProtocol.State}{Phase}:{Capacity}:{(HostReady ? 1 : 0)}:{LobbyProtocol.ToB64(HostName)}:{list}:" +
-               $"{LobbyProtocol.ToB64(string.Join(",", Roles))}:{LobbyProtocol.ToB64(HostRole)}";
+               $"{LobbyProtocol.ToB64(string.Join(",", Roles))}:{LobbyProtocol.ToB64(HostRole)}:{LobbyProtocol.ToB64(StartPhase)}";
     }
 
     public static LobbyState? Decode(string msg)
@@ -153,6 +166,8 @@ internal sealed class LobbyState
             state.Roles = LobbyProtocol.FromB64(p[5]).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).ToList();
         if (p.Length > 6)
             state.HostRole = LobbyProtocol.FromB64(p[6]);
+        if (p.Length > 7)
+            state.StartPhase = LobbyProtocol.FromB64(p[7]);
         return state;
     }
 }
@@ -177,6 +192,14 @@ internal static class LobbyProtocol
     public const string LaunchFailed = "LOBBY_LAUNCH_FAILED:";
     public const string Role = "LOBBY_ROLE:";
     public const string Roles = "LOBBY_ROLES:";
+    /// <summary>服务端游戏 → 终端：开局前选开局阶段。LOBBY_PHASE_PICK:{b64 阶段 id}:{b64 标题}:{b64 预设 flag,…}（id 为空 = 不选）</summary>
+    public const string PhasePick = "LOBBY_PHASE_PICK:";
+    /// <summary>
+    /// 终端 → 已加入的客户端：这次开局从选定阶段重开世界，终端的存档和全局状态已清空。
+    /// 收到后丢掉加入时收到的全局 flag / 阵营值 / 组队身份和存档状态（随后终端会补发新的 flag）。
+    /// 服务端游戏不收这条，开局阶段放在 LAUNCH_SERVER 的最后一段里。
+    /// </summary>
+    public const string Fresh = "LOBBY_FRESH";
 
     public const string Join = "LOBBY_JOIN:";
     public const string Leave = "LOBBY_LEAVE";

@@ -248,7 +248,28 @@ internal static class ClientLobby
         else if (msg.StartsWith(LobbyProtocol.State, StringComparison.Ordinal))
         {
             if (Status == ClientLobbyStatus.Joined)
+            {
                 State = LobbyState.Decode(msg) ?? State;
+                // 主机选了开局阶段、正在开局：记下来，进入游戏时按本角色在这一阶段的预设开新游戏
+                // （只认开局那一刻在大厅里的人；游戏开始后才来的照常用阶段选择）
+                if (State?.Phase == LobbyPhase.Launching && State.StartPhase.Length > 0)
+                    ClientPhases.LaunchPhase = State.StartPhase;
+            }
+        }
+        else if (msg == LobbyProtocol.Fresh)
+        {
+            // 从选定阶段重开世界：丢掉加入时收到的旧全局状态和存档状态（终端随后补发新的 flag）
+            HNC.Flags.FlagSync.Reset();
+            HNC.Factions.FactionSync.Reset();
+            HNC.Teams.TeamPlayer.ResetIdentities();
+            ScopePatches.MyPrivateIdentities.Clear();
+            ClientPluginMain.HasServerSave = false;
+            ClientPluginMain.ServerReportedNoSave = true;
+            ClientPluginMain.IsSaveFileReady = false;
+            ClientPluginMain.PendingSaveFile = null;
+            ClientPluginMain.PendingSaveChunks = null;
+            ClientPluginMain.PendingSaveFileB64 = null;
+            Console.WriteLine("[Lobby] 服务端从选定阶段重开世界：旧存档作废，进入游戏时开新游戏");
         }
         else if (msg == LobbyProtocol.Start)
         {

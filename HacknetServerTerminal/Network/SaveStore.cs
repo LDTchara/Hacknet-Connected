@@ -33,10 +33,14 @@ internal static class SaveStore
             : Path.Combine("Storage", "Saves", Clean(server), $"{Clean(player)}.xml");
 
     /// <summary>该玩家在该服务器的存档路径；没有返回 null</summary>
+    /// <summary>服务器存档目录里有这个文件 = 从选定阶段重开过世界，不再用 Storage/Saves 根目录下的旧格式存档</summary>
+    public const string NoLegacyMarker = ".nolegacy";
+
     public static string? Find(string player, string server)
     {
         string p = PathFor(player, server);
         if (File.Exists(p)) return p;
+        if (!string.IsNullOrEmpty(server) && File.Exists(Path.Combine("Storage", "Saves", Clean(server), NoLegacyMarker))) return null;
         string legacy = PathFor(player, "");
         return File.Exists(legacy) ? legacy : null;
     }

@@ -13,7 +13,8 @@ namespace ClientPlugin;
 /// 1. 连上后发 EXT_HELLO，终端回服务端的 .ign（EXT_IGN）；服务端还没算好时回 EXT_WAIT，2 秒后再问；
 /// 2. 按服务端的 .ign 排除路径，后台算本机扩展目录的清单和摘要；
 /// 3. ClientLobby 用这个摘要发 LOBBY_JOIN；
-/// 4. 不一致时终端发来服务端清单（EXT_SERVER 分段）和 EXT_MISMATCH：逐个文件比对，列出差异，断开连接。
+/// 4. 不一致时终端发来服务端清单（EXT_SERVER 分段）和 EXT_MISMATCH：逐个文件比对，列出差异。
+///    连接保持着：玩家可以从服务端拉取不一致的文件（ClientExtPull），也可以自己换好后点 Check Again。
 /// 都在游戏主线程调用（算清单在后台线程，结果用 volatile 字段交回）。
 /// </summary>
 internal static class ClientExtCheck
@@ -104,6 +105,7 @@ internal static class ClientExtCheck
     public static bool TryHandle(string msg)
     {
         if (!msg.StartsWith(IntegrityProtocol.Prefix, StringComparison.Ordinal)) return false;
+        if (ClientExtPull.TryHandle(msg)) return true;
 
         if (msg.StartsWith(IntegrityProtocol.Ign, StringComparison.Ordinal))
         {
@@ -173,8 +175,8 @@ internal static class ClientExtCheck
         Console.WriteLine($"[ExtCheck] 扩展文件和服务端不一致：{changed.Count} 个不同，{missing.Count} 个缺少，{extra.Count} 个多出");
         foreach (var line in Problems) Console.WriteLine("[ExtCheck]   " + line);
 
-        // 拒绝连接：断开，不自动重连（ClientLobby 在 Mismatch 状态下不重连）
+        // 不加入大厅；连接保持着，供"从服务端下载"使用（ClientLobby 在 Mismatch 状态下不会自动加入）
+        ClientExtPull.Prepare(changed, missing, extra);
         ClientLobby.OnExtMismatch();
-        ClientNetworkManager.Disconnect();
     }
 }

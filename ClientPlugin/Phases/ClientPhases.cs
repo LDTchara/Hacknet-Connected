@@ -29,6 +29,9 @@ internal static class ClientPhases
     /// <summary>玩家选中的阶段（等它开始，或已开始则立即进入）</summary>
     public static PhaseDef? Chosen { get; private set; }
 
+    /// <summary>主机选的开局阶段（开局那一刻在大厅里时记下）：进入游戏时优先用它，用完清空</summary>
+    public static string? LaunchPhase;
+
     /// <summary>即将用于开新游戏的预设（选中阶段开始后加载）</summary>
     private static PhaseSet? _pending;
 
@@ -110,6 +113,7 @@ internal static class ClientPhases
         _role = null;
         _defs = null;
         Chosen = null;
+        LaunchPhase = null;
         _started.Clear();
     }
 
@@ -164,6 +168,15 @@ internal static class ClientPhases
         _pending = null;
         var p = Chosen;
         Chosen = null;
+        // 主机选了开局阶段：所有人都从它开始（本角色在这一阶段没有预设时从扩展默认起点开新游戏）
+        if (!string.IsNullOrEmpty(LaunchPhase))
+        {
+            p = Defs.FirstOrDefault(d => d.Id.Equals(LaunchPhase, StringComparison.OrdinalIgnoreCase));
+            Console.WriteLine(p?.SetFor(Role) != null
+                ? $"[Phases] 主机选了开局阶段 {LaunchPhase}，按本角色（{Role}）的预设开新游戏"
+                : $"[Phases] 主机选了开局阶段 {LaunchPhase}，本角色（{Role}）没有预设，从扩展默认起点开新游戏");
+            LaunchPhase = null;
+        }
         if (p == null) return;
 
         string? path = p.SetFor(Role);

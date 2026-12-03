@@ -18,6 +18,9 @@ internal class ClientLobbyScreen : GameScreen
     private const int IdStart = 8940002;
     private const int IdBack = 8940003;
     private const int IdRetry = 8940004;
+    private const int IdPull = 8940005;
+    private const int IdPullConfirm = 8940006;
+    private const int IdPullCancel = 8940007;
     private const int IdPhaseBase = 8940100;
     private const int IdRoleBase = 8940200;
 
@@ -188,6 +191,15 @@ internal class ClientLobbyScreen : GameScreen
         }
         LobbyUi.Centered(GuiData.smallfont, status, cx, y + 16f, statusColor);
 
+        // 主机选了开局阶段：提醒这次是从该阶段重开世界
+        if (state.StartPhase.Length > 0 && state.Phase != LobbyPhase.InGame)
+        {
+            var def = ClientPhases.Defs.Find(d => d.Id.Equals(state.StartPhase, StringComparison.OrdinalIgnoreCase));
+            string title = LobbyUi.Clean(def?.Title ?? state.StartPhase);
+            LobbyUi.Centered(GuiData.tinyfont, $"The server restarts the world from phase: {title}. Everyone starts a new game; old saves are backed up.",
+                cx, 112f, Color.Yellow);
+        }
+
         // 主线角色：开局前随时可选（换角色要重新准备）；开局后只有还没角色的人（中途加入）能选
         string myRole = ClientLobby.Self?.Role ?? "";
         bool needRole = state.Roles.Count > 0 && myRole.Length == 0;
@@ -296,11 +308,29 @@ internal class ClientLobbyScreen : GameScreen
     /// <summary>扩展文件和服务端不一致：列出差异（最多显示能放下的行数，完整列表在日志里）</summary>
     private static void DrawExtMismatch(Rectangle area, int cx)
     {
-        LobbyUi.Centered(GuiData.smallfont, "Your extension files do not match the server's. Connection refused.", cx, 150f, Color.OrangeRed);
-        LobbyUi.Centered(GuiData.tinyfont, "Update or restore these files (the full list is in the log), then press Check Again.", cx, 176f, Color.Gray);
+        var pull = ClientExtPull.Current;
+        if (pull == ClientExtPull.PullState.Confirming) { DrawPullConfirm(area, cx); return; }
+
+        LobbyUi.Centered(GuiData.smallfont, "Your extension files do not match the server's. You cannot join yet.", cx, 150f, Color.OrangeRed);
+        LobbyUi.Centered(GuiData.tinyfont, "Download them from the server, or fix them yourself (the full list is in the log) and press Check Again.", cx, 176f, Color.Gray);
+
+        if (pull == ClientExtPull.PullState.Waiting || pull == ClientExtPull.PullState.Receiving)
+        {
+            string progress = ClientExtPull.TotalBytes > 0
+                ? $"Downloading from the server... {ClientExtPull.FilesDone}/{ClientExtPull.FileCount} files, {ClientExtPull.ReceivedBytes / 1024} / {ClientExtPull.TotalBytes / 1024} KB"
+                : "Asking the server for the files...";
+            LobbyUi.Centered(GuiData.smallfont, progress, cx, 220f, Color.LightBlue);
+            return;
+        }
 
         var problems = ClientExtCheck.Problems;
-        int y = 204, maxY = area.Bottom - 60;
+        int y = 204, maxY = area.Bottom - 90;
+        if (ClientExtPull.Message.Length > 0)
+        {
+            Color mc = pull == ClientExtPull.PullState.Failed ? Color.OrangeRed : Color.LightGreen;
+            LobbyUi.Text(GuiData.tinyfont, ClientExtPull.Message, area.X + 8, y, mc);
+            y += 24;
+        }
         int shown = 0;
         foreach (var line in problems)
         {
@@ -313,7 +343,51 @@ internal class ClientLobbyScreen : GameScreen
         if (shown < problems.Count)
             LobbyUi.Text(GuiData.tinyfont, $"... and {problems.Count - shown} more", area.X + 8, y, Color.Gray);
 
+        if (ClientExtPull.CanPull && pull != ClientExtPull.PullState.Done &&
+            Button.doButton(IdPull, cx - 90, area.Bottom - 80, 180, 32, "Download from server", Color.LightGreen))
+            ClientExtPull.AskConfirm();
         DrawRetry(cx, area.Bottom - 40, "Check Again");
+    }
+
+    /// <summary>下载前确认：列出要下载和要移走的文件，dll / exe 标红</summary>
+    private static void DrawPullConfirm(Rectangle area, int cx)
+    {
+        var down = ClientExtPull.Download;
+        var remove = ClientExtPull.Remove;
+        LobbyUi.Centered(GuiData.smallfont, $"Download {down.Count} file(s) from the server" +
+            (remove.Count > 0 ? $" and move {remove.Count} extra file(s) to a backup folder?" : "?"), cx, 150f, Color.White);
+        LobbyUi.Centered(GuiData.tinyfont, "Replaced and removed files are moved to OnlineSaves/ExtBackup, not deleted.", cx, 174f, Color.Gray);
+
+        int y = 196, maxY = area.Bottom - 90;
+        if (ClientExtPull.HasExecutables)
+        {
+            LobbyUi.Text(GuiData.tinyfont, "Files marked [CODE] are programs that will run inside your game. Only download them if you trust this server.",
+                area.X + 8, y, Color.Red);
+            y += 22;
+        }
+        int shown = 0, total = down.Count + remove.Count;
+        foreach (var f in down)
+        {
+            if (y + 18 > maxY) break;
+            bool code = HNC.Integrity.IntegrityProtocol.IsExecutable(f);
+            LobbyUi.Text(GuiData.tinyfont, (code ? "[CODE]      " : "DOWNLOAD    ") + f, area.X + 8, y, code ? Color.Red : Color.White);
+            y += 18;
+            shown++;
+        }
+        foreach (var f in remove)
+        {
+            if (y + 18 > maxY) break;
+            LobbyUi.Text(GuiData.tinyfont, "MOVE OUT    " + f, area.X + 8, y, Color.LightBlue);
+            y += 18;
+            shown++;
+        }
+        if (shown < total)
+            LobbyUi.Text(GuiData.tinyfont, $"... and {total - shown} more (the full list is in the log)", area.X + 8, y, Color.Gray);
+
+        if (Button.doButton(IdPullConfirm, cx - 200, area.Bottom - 60, 180, 32, "Download", ClientExtPull.HasExecutables ? new Color(220, 120, 40) : Color.LightGreen))
+            ClientExtPull.Start();
+        if (Button.doButton(IdPullCancel, cx + 20, area.Bottom - 60, 180, 32, "Cancel", Color.Gray))
+            ClientExtPull.Cancel();
     }
 
     private static void DrawRetry(int cx, int y, string label)

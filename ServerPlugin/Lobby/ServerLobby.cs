@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -345,6 +346,45 @@ internal static class ServerLobby
     }
 
     // ═══════════════════════════════════════════════ 主机操作（界面调用）
+
+    // ═══════════════════════════════════════════════ 开局阶段
+
+    private static List<HNC.Phases.PhaseDef>? _phaseDefs;
+    private static string _phaseFolder = "";
+
+    /// <summary>扩展的阶段定义（按扩展目录缓存）；没有 HNC_Phases.xml 时为空</summary>
+    public static List<HNC.Phases.PhaseDef> PhaseDefs
+    {
+        get
+        {
+            string folder = ExtensionLoader.ActiveExtensionInfo?.GetFullFolderPath() ?? "";
+            if (_phaseDefs == null || folder != _phaseFolder)
+            {
+                _phaseFolder = folder;
+                _phaseDefs = folder.Length > 0 ? HNC.Phases.PhaseConfig.Load(folder) : new List<HNC.Phases.PhaseDef>();
+            }
+            return _phaseDefs;
+        }
+    }
+
+    /// <summary>
+    /// 主机选开局阶段（null = 不选，照常开局）。带上各角色预设 flag 的并集：开局时终端把全局 flag 设成它们。
+    /// </summary>
+    public static void SetStartPhase(HNC.Phases.PhaseDef? p)
+    {
+        var flags = new List<string>();
+        string folder = ExtensionLoader.ActiveExtensionInfo?.GetFullFolderPath() ?? "";
+        if (p != null && folder.Length > 0)
+            foreach (var path in p.Sets.Values)
+            {
+                var set = HNC.Phases.PhaseSet.Load(folder, path);
+                if (set == null) continue;
+                foreach (var f in set.Flags)
+                    if (!flags.Contains(f)) flags.Add(f);
+            }
+        ServerManager.SendToConsole(LobbyProtocol.PhasePick + LobbyProtocol.ToB64(p?.Id ?? "") + ":" +
+                                    LobbyProtocol.ToB64(p?.Title ?? "") + ":" + LobbyProtocol.ToB64(string.Join(",", flags)));
+    }
 
     /// <summary>主机选主线角色（空 = 不选，沿用 Config.tmp 第一行）</summary>
     public static void SetRole(string role) =>

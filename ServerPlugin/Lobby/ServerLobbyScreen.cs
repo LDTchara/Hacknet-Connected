@@ -20,6 +20,7 @@ internal class ServerLobbyScreen : GameScreen
     private const int IdClose = 8930004;
     private const int IdKickBase = 8930100;
     private const int IdRoleBase = 8930200;
+    private const int IdPhaseBase = 8930300;
 
     private readonly LobbyChatBox _chat = new();
 
@@ -124,8 +125,15 @@ internal class ServerLobbyScreen : GameScreen
 
         // 主机的主线角色（可不选：None = 沿用自己 Config.tmp 的第一行，例如 p0）
         if (canAct)
-            LobbyUi.DrawRolePicker(state, new Rectangle(listArea.X, (int)y + 46, listArea.Width, 90), 0, state.HostRole,
+        {
+            float below = LobbyUi.DrawRolePicker(state, new Rectangle(listArea.X, (int)y + 46, listArea.Width, 90), 0, state.HostRole,
                 IdRoleBase, enabled: true, allowNone: true, ServerLobby.SetRole);
+            DrawPhasePicker(state, listArea, (int)Math.Max(below, y + 46) + 10, viewport.Height - 100);
+        }
+        else if (state.StartPhase.Length > 0 && state.Phase == LobbyPhase.Launching)
+        {
+            LobbyUi.Centered(GuiData.smallfont, "Restarting the world from phase " + LobbyUi.Clean(state.StartPhase) + "...", listCx, y + 46, Color.Yellow);
+        }
 
         // 准备 / 取消准备
         if (canAct)
@@ -140,6 +148,41 @@ internal class ServerLobbyScreen : GameScreen
 
         if (prompt)
             DrawForcePrompt(viewport, ServerLobby.ForcePrompt!.Value);
+    }
+
+    /// <summary>
+    /// 开局阶段（扩展有 HNC_Phases.xml 时）：默认照常开局；选了某个阶段，所有人都按自己角色在这一阶段的预设开新游戏，
+    /// 旧存档备份，终端的全局状态清空后以预设的 flag 起步。
+    /// </summary>
+    private static void DrawPhasePicker(LobbyState state, Rectangle area, int top, int bottom)
+    {
+        var defs = ServerLobby.PhaseDefs;
+        if (defs.Count == 0 || top + 60 > bottom) return;
+
+        LobbyUi.Text(GuiData.smallfont, "Start from:", area.X + 8, top, Color.LightGreen);
+        int x = area.X + 8, y = top + 24, w = 170, h = 24, gap = 6;
+
+        void Option(int id, string label, bool selected, Action onClick)
+        {
+            if (x + w > area.Right - 8) { x = area.X + 8; y += h + gap; }
+            if (y + h > bottom) return;
+            if (Button.doButton(id, x, y, w, h, (selected ? "> " : "") + label, selected ? Color.LightGreen : Color.Gray))
+                onClick();
+            x += w + gap;
+        }
+
+        Option(IdPhaseBase, "Normal start", state.StartPhase.Length == 0, () => ServerLobby.SetStartPhase(null));
+        for (int i = 0; i < defs.Count; i++)
+        {
+            var p = defs[i];
+            if (p.Sets.Count == 0) continue;   // 没有任何角色的预设：选了也只是从默认起点开始
+            Option(IdPhaseBase + 1 + i, LobbyUi.Clean(p.Title), p.Id.Equals(state.StartPhase, StringComparison.OrdinalIgnoreCase),
+                () => ServerLobby.SetStartPhase(p));
+        }
+
+        if (state.StartPhase.Length > 0 && y + h + gap + 18 <= bottom)
+            LobbyUi.Text(GuiData.tinyfont, "Everyone starts a NEW game from this phase. Current saves and the server's global state are backed up and reset.",
+                area.X + 8, y + h + gap, Color.Yellow);
     }
 
     /// <summary>全员已准备但人数不足：询问是否强制开始（不建议）</summary>

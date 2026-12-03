@@ -49,6 +49,8 @@
 | 大厅、选角色、扩展文件校验、全员暂停、管道重连、存档版本戳 | | [README.Lobby.md](README.Lobby.md) |
 | 邮件写信界面、IRC 提及提示 | | [README.PlayerMail.md](README.PlayerMail.md)、[README.IrcChat.md](README.IrcChat.md) |
 | 客户端数据目录统一（`OnlineSaves`） | 旧位置的数据自动迁移一次 | [README.Lobby.md](README.Lobby.md) |
+| 主机开局前选阶段，所有人从这个阶段重开世界 | 终端的全局状态备份后清空 | [README.Phases.md](README.Phases.md) |
+| 客户端从服务端下载不一致的扩展文件 | dll / exe 单独确认，原文件移到备份 | [README.Lobby.md](README.Lobby.md) |
 
 ## 验收提示
 

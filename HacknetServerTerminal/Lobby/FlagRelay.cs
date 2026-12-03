@@ -48,6 +48,17 @@ internal static class FlagRelay
         }
     }
 
+    /// <summary>从选定阶段重开世界：全局 flag 设为预设的 flag（Open 之后调用，不广播，由调用方补发 FLAG_ALL）</summary>
+    public static void Seed(IEnumerable<string> flags)
+    {
+        lock (_lock)
+        {
+            foreach (var f in flags)
+                if (!string.IsNullOrWhiteSpace(f)) _flags.Add(f.Trim());
+            Save();
+        }
+    }
+
     /// <summary>LiteNetLib 线程：客户端报来的 FLAG_SET</summary>
     public static void OnClientMessage(NetPeer peer, string msg)
     {
