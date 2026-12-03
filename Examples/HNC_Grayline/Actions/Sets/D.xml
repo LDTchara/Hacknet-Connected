@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 阶段预设的起始动作。评级带来的工具（SQL / KBT）不在这里给：进入游戏后阵营值从终端同步过来，阈值动作会自动补发。 -->
+<ConditionalActions>
+  <Instantly>
+    <RunFunction FunctionName="setFaction:grayline" />
+    <AddAsset FileName="SSHcrack.exe" FileContents="#SSH_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" players="p1" />
+    <AddAsset FileName="FTPBounce.exe" FileContents="#FTP_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" players="p1" />
+    <AddAsset FileName="SMTPoverflow.exe" FileContents="#SMTP_CRACK#" TargetComp="playerCompP2" TargetFolderpath="bin" players="p2" />
+    <AddAsset FileName="WebServerWorm.exe" FileContents="#WEB_CRACK#" TargetComp="playerCompP2" TargetFolderpath="bin" players="p2" />
+    <ShowNode Target="tmRelay" players="p1" />
+    <ShowNode Target="tmMail" players="p2" />
+    <ShowNode Target="tmArchive" />
+    <ShowNode Target="greyDHS" />
+    <ChangeAlertIcon Target="greyline" Type="irc" />
+    <ShowNode Target="tmCore" />
+    <ShowNode Target="njBase" />
+    <ActivateCustomSeq Name="Finale" players="p1,p2" />
+    <AddConditionalActions Filepath="Actions/Chain4.xml" />
+  </Instantly>
+</ConditionalActions>

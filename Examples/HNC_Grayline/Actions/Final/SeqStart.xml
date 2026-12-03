@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sequencer 启动（每个参与者执行自己那份；这里两人用同一份） -->
+<ConditionalActions>
+  <Instantly>
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="1">开始了。两条线同时切。</AddIRCMessage>
+    <!-- 保险：10 分钟后无论如何结束，免得卡在不能退出的状态 -->
+    <CompleteCustomSeq Name="Finale" DelayHost="greyline" Delay="600" />
+  </Instantly>
+
+  <OnAdminGained target="tmUplink">
+    <RunFunction FunctionName="addFlags:final_uplink" />
+  </OnAdminGained>
+  <OnAdminGained target="tmBackup">
+    <RunFunction FunctionName="addFlags:final_backup" />
+  </OnAdminGained>
+
+  <HasFlags requiredFlags="final_uplink,final_backup">
+    <CompleteCustomSeq Name="Finale" />
+    <RunFunction FunctionName="addFlags:grayline_end" />
+  </HasFlags>
+</ConditionalActions>

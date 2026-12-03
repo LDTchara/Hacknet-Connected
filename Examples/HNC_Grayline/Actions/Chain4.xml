@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 等第四章结束，进入终章 -->
+<ConditionalActions>
+  <HasFlags requiredFlags="ch4_done">
+    <CancelScreenBleedEffect />
+    <AddIRCMessage Author="Nightjar" TargetComp="greyline" Delay="1">……算你们走运。</AddIRCMessage>
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="4">潮汐要把 0917 的记录同步出去了。最后一步，看邮件。</AddIRCMessage>
+    <AddAsset FileName="ESequencer.exe" FileContents="#EXT_SEQUENCER_EXE#" TargetComp="playerCompP1" TargetFolderpath="bin" players="p1" />
+    <AddAsset FileName="ESequencer.exe" FileContents="#EXT_SEQUENCER_EXE#" TargetComp="playerCompP2" TargetFolderpath="bin" players="p2" />
+    <!-- 进终章时直接开放 Finale：第三章那个 150 秒的延时开放只是测试用，打得快的话会来不及 -->
+    <ActivateCustomSeq Name="Finale" players="p1,p2" />
+    <ShowNode Target="tmUplink" players="p1" />
+    <ShowNode Target="tmBackup" players="p2" />
+    <LoadMission MissionName="Missions/Final/Final.xml" />
+  </HasFlags>
+</ConditionalActions>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 终章 · p2 的 Sequencer 目标（25/80/104，p2 一个人能打开） -->
+<Computer id="tmBackup" name="潮汐物流 · 异地备份" security="3" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>25, 80, 104</ports>
+  <portsForCrack val="3" />
+  <trace time="-1" />
+  <file path="home" name="backup.txt">异地备份：每 6 小时一次
+保留：0917 批次的全部记录</file>
+</Computer>

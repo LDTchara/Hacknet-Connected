@@ -158,10 +158,30 @@ internal static class FileLogInterceptor
 // ================================================================
 internal static class FileSystemDetector
 {
+    /// <summary>原版延时动作的队列目录（IRC/runtime、HomeBase/runtime、根目录 runtime）</summary>
+    private static bool IsActionQueue(string path)
+    {
+        if (string.IsNullOrEmpty(path)) return false;
+        foreach (var seg in path.Split('/', '\\'))
+            if (string.Equals(seg, "runtime", System.StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
     private static string _lastConnIP;
     private static Dictionary<string, int> _lastConnSnapshot = new();
     private static string _lastLocalIP;
     private static Dictionary<string, int> _lastLocalSnapshot = new();
+
+    /// <summary>
+    /// 远端的文件改动应用到本机之后调用：把这台电脑的当前状态当作已知，下一帧不再当成本机改动转发出去。
+    /// 不这样做的话，两个人连着同一台电脑时，同一个改动会在两台机器之间来回转发。
+    /// </summary>
+    internal static void Absorb(Computer comp)
+    {
+        if (comp?.files?.root == null) return;
+        if (comp.ip == _lastConnIP) _lastConnSnapshot = BuildSnapshot(comp);
+        if (comp.ip == _lastLocalIP) _lastLocalSnapshot = BuildSnapshot(comp);
+    }
 
     [FrameDetect]
     internal static void Detect(OS os)
@@ -205,7 +225,8 @@ internal static class FileSystemDetector
                 string ip = FileLogInterceptor.TryGetIP(compID, "FileCreated", fileName) ?? os.thisComputer.ip;
                 // 文件内容变更时读取新内容
                 string content = GetFileContent(comp, kv.Key);
-                Console.WriteLine("[FSEVENT] FileContentChanged " + compID + " " + kv.Key);
+                // 延时动作队列（.../runtime/）计时期间每帧都在变，不打印，免得刷屏（事件照常发）
+                if (!IsActionQueue(kv.Key)) Console.WriteLine("[FSEVENT] FileContentChanged " + compID + " " + kv.Key);
                 EventManager<PlayerFileSystemEvent>.InvokeAll(
                     new PlayerFileSystemEvent(comp, os, FileSystemAction.FileContentChanged, kv.Key, ip, null, null, content));
             }

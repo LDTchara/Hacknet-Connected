@@ -39,7 +39,8 @@
 | 项 | 说明 | 文档 |
 |---|---|---|
 | Scope 门控：原版和第三方程序集的 Action / Condition / Goal、任务函数，客户端和服务端主机都生效 | `players` 可以写多个角色 | [README.ScopeSystem.md](README.ScopeSystem.md) |
-| scope 写回存档（原版和 Pathfinder 的 Action / Condition） | 已防止重复写属性（`Shared/Scope/ScopeXml.cs`） | 同上 |
+| scope 写回存档（原版和 Pathfinder 的 Action / Condition） | 已防止重复写属性（`Shared/Scope/ScopeXml.cs`）。挂着的条件动作集里的原版动作 / 条件走 Pathfinder 的 `SaveWriter`，以前会丢 scope，已补（`ScopeSaveWriterPatches`） | 同上 |
+| `<OnConnect>` 的 scope | Pathfinder 5.3.0 改写了 `SCOnConnect.Check`，不能打前置；带 scope 的 OnConnect 读入时换成 HNC 的子类（`Shared/Scope/GatedOnConnect.cs`） | 同上 |
 | Faction 动作门控、阵营 rank 全局共享、公共剧情加分去重 | | [README.Factions.md](README.Factions.md) |
 | Sequencer：按玩家配置、多人启动、多个、禁止退出、快照回档 | 回档风险最大 | [README.Sequencer.md](README.Sequencer.md) |
 | HackScript 逐条命令的 scope | | [README.ScopeSystem.md](README.ScopeSystem.md) |

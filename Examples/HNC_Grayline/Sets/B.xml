@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HNCSet title="Ch2 - Night Shift">
+  <Description>You know Ledger and Moth. The manifest number is delivered.</Description>
+  <StartingMission>Missions/Ch2/Contract.xml</StartingMission>
+  <StartingActions>Actions/Sets/B.xml</StartingActions>
+  <Flags>ch1_done</Flags>
+</HNCSet>

@@ -31,6 +31,9 @@ internal static class EventForwarderClient
             // 不转发日志文件变化（全是 /log/ 开头的文件）
             if (e.Path != null && e.Path.Contains("/log/"))
                 return;
+            // 延时动作队列（.../runtime/）各机器各管各的，不转发
+            if (HNC.NodeSync.LocalOnlyFiles.Is(e.Path))
+                return;
 
             string contentPart = "";
             if (e.Content != null && (e.Action == FileSystemAction.FileAdded || e.Action == FileSystemAction.FileContentChanged))

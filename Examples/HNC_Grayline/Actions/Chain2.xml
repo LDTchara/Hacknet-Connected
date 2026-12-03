@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 等双人合约结束 -->
+<ConditionalActions>
+  <HasFlags requiredFlags="heist_done">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="2">闸门记录拿到了：0917 当晚就转走了，指令来自核心调度。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="5">核心调度要 5 个端口，你们一个人凑不齐。我把它标成共享了，一起打。</AddIRCMessage>
+    <ShowNode Target="tmCore" />
+    <LoadMission MissionName="Missions/Ch3/Core.xml" />
+    <AddConditionalActions Filepath="Actions/Chain3.xml" />
+  </HasFlags>
+</ConditionalActions>

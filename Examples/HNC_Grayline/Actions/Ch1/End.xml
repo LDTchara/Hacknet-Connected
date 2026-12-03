@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第一章任务完成（只在回复的那个人那里执行）。flag 全局同步，阵营 +1 所有人共享。 -->
+<ConditionalActions>
+  <Instantly>
+    <RunFunction FunctionName="addRankSilent" FunctionValue="1" />
+    <RunFunction FunctionName="addFlags:ch1_done" />
+  </Instantly>
+</ConditionalActions>

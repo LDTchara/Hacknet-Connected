@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 终章的 Sequencer：两人一起启动，各自的目标不同。
+     由 Chain3 里的 <ActivateCustomSeq Name="Finale"> 开放（约在第三章结束 150 秒后）。 -->
+<CustomSequencer>
+  <TargetID players="p1">tmUplink</TargetID>
+  <TargetID players="p2">tmBackup</TargetID>
+  <SpinUpTime>15</SpinUpTime>
+  <ActionsOnStart>Actions/Final/SeqStart.xml</ActionsOnStart>
+  <FlagRequired>ch4_done</FlagRequired>
+  <Group players="p1,p2" />
+</CustomSequencer>

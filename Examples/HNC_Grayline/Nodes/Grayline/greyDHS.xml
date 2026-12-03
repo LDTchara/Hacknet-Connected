@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 灰线合约板（DHS，需要 Labyrinths DLC）。第二章开放。 -->
+<Computer id="greyDHS" name="灰线 · 合约板" security="3" allowsDefaultBootModule="false" type="empty">
+  <adminPass pass="ledger-signs-everything" />
+  <ports>22, 80</ports>
+  <portsForCrack val="101" />
+  <trace time="-1" />
+
+  <DHSDaemon groupName="灰线合约" themeColor="90,200,160"
+             addsFactionPointOnMissionComplete="false"
+             autoClearMissionsOnPlayerComplete="false"
+             allowContractAbbandon="false">
+    <agent name="Ledger" pass="ledger-0001" color="230,200,90" />
+    <agent name="#P1NAME#" pass="grey-p1" color="100,200,255" />
+    <agent name="#P2NAME#" pass="grey-p2" color="255,170,90" />
+  </DHSDaemon>
+</Computer>

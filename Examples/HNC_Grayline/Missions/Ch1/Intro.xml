@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第一章 · 两人都收到。谁先把货单号回复给 Ledger，谁就替两个人交了差。 -->
+<mission id="grayline_ch1" activeCheck="false" shouldIgnoreSenderVerification="true">
+  <goals>
+    <goal type="getstring" target="TM-0917" />
+  </goals>
+  <missionEnd val="0">loadConditionalActions:Actions/Ch1/End.xml</missionEnd>
+  <nextMission>NONE</nextMission>
+  <email>
+    <sender>Ledger</sender>
+    <subject>委托：潮汐物流 0917</subject>
+    <body>#P1NAME#，#P2NAME#：
+
+潮汐物流有一批货（批次 0917）没走正常账目。我要那张货单的编号。
+
+货单在他们的归档服务器上，维护口令被拆成了两半：
+- 前半段在中继站 R2 上，#P1NAME# 去拿；
+- 后半段在调度邮箱里，#P2NAME# 去拿。
+
+你们俩手上的工具不一样，各打各的，然后把口令拼起来。
+怎么把半段口令交给对方随你们：频道里说、写邮件都行。
+
+拿到货单号直接回复这封邮件。谁回复都算。
+
+—— Ledger</body>
+    <attachments>
+      <link comp="greyline" />
+      <note title="灰线 · 第一章">R2 中继站（tmRelay）：#P1NAME#，用 SSH + FTP。
+调度邮件（tmMail）：#P2NAME#，用 SMTP + Web。
+归档（tmArchive）：打不开，用 archivist 账户 + 完整口令登录。
+回复内容：货单号。</note>
+    </attachments>
+  </email>
+</mission>

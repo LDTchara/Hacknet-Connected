@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 删掉了链接文件（删除的人执行；文件删除会同步，另一个人的任务也会随之完成） -->
+<ConditionalActions>
+  <Instantly>
+    <CancelScreenBleedEffect />
+    <RunFunction FunctionName="addFlags:ch4_done" />
+  </Instantly>
+</ConditionalActions>

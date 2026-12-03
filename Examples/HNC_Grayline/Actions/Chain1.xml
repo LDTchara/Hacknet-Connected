@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 等第一章结束。ch1_done 是全局 flag：谁完成都会同步到两边，两边各自进入第二章。 -->
+<ConditionalActions>
+  <HasFlags requiredFlags="ch1_done">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="2">TM-0917，对上了。收货方叫 Kestrel Holdings。</AddIRCMessage>
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="5">合约板开了，有一份双人的活。看邮件。</AddIRCMessage>
+    <ShowNode Target="greyDHS" />
+    <ShowNode Target="tmArchive" />
+    <AddMissionToHubServer MissionFilepath="Missions/Ch2/Heist.xml" TargetComp="greyDHS" />
+    <LoadMission MissionName="Missions/Ch2/Contract.xml" />
+    <AddConditionalActions Filepath="Actions/Chain2.xml" />
+  </HasFlags>
+</ConditionalActions>

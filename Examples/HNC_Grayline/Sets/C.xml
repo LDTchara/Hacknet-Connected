@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HNCSet title="Ch3 - Core Dispatch">
+  <Description>Dock records obtained. Core dispatch needs both of you.</Description>
+  <StartingMission>Missions/Ch3/Core.xml</StartingMission>
+  <StartingActions>Actions/Sets/C.xml</StartingActions>
+  <Flags>ch1_done,heist_done</Flags>
+</HNCSet>

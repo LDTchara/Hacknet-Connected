@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 红屏倒计时结束还没删掉：不算失败，Moth 帮忙收尾 -->
+<ConditionalActions>
+  <Instantly>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="1">……我替你们把他的中继拔了。下次快点。</AddIRCMessage>
+    <RunFunction FunctionName="addFlags:ch4_done" />
+  </Instantly>
+</ConditionalActions>

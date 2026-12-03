@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HNCSet title="Finale - Sync">
+  <Description>Last step: start the Sequencer together.</Description>
+  <StartingMission>Missions/Final/Final.xml</StartingMission>
+  <StartingActions>Actions/Sets/E.xml</StartingActions>
+  <Flags>ch1_done,heist_done,ch3_done,ch4_done</Flags>
+</HNCSet>

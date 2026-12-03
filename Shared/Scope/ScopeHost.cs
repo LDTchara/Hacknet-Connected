@@ -77,7 +77,11 @@ internal sealed class ScopeHost : IHncScopeRuntime
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[Scope] 门控失败（{who}）{m.DeclaringType?.FullName}.{m.Name}: {ex.Message}");
+                var inner = ex;
+                while (inner.InnerException != null) inner = inner.InnerException;
+                Console.WriteLine($"[Scope] 门控失败（{who}）{m.DeclaringType?.FullName}.{m.Name}: {inner.Message}");
+                // 失败的前置可能已经登记在补丁表里，撤掉，免得别的 mod 补同一个方法时也跟着失败
+                try { harmony.Unpatch(m, gate.method); } catch { }
                 return false;
             }
         }
@@ -107,7 +111,11 @@ internal sealed class ScopeHost : IHncScopeRuntime
             {
                 if (t != baseType && !t.IsSubclassOf(baseType)) continue;
                 if (skip != null && skip(t)) continue;
-                var m = AccessTools.Method(t, methodName, args);
+                // 只查这个类自己声明的：AccessTools.Method 在子类里找不到时会打 HarmonyX 警告再去父类找，
+                // 而父类那个会在扫到父类时单独门控
+                var m = t.GetMethod(methodName,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    null, args, null);
                 if (m == null || m.DeclaringType != t || m.IsAbstract) continue;
                 if (TryGate(harmony, gate, m, seen, who)) count++;
             }

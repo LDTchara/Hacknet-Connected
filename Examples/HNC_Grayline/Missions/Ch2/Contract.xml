@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第二章 · 只是个指引：真正的任务在合约板上，组队接。
+     必须马上自动完成：有"当前任务"时 HNC 不允许组队（接组队任务会顶掉当前任务），
+     所以这里用 1 秒的 delay 目标，只留下这封邮件作说明。 -->
+<mission id="grayline_ch2" activeCheck="true">
+  <goals>
+    <goal type="delay" time="1" />
+  </goals>
+  <nextMission>NONE</nextMission>
+  <email>
+    <sender>Ledger</sender>
+    <subject>合约板开了</subject>
+    <body>货单号对上了。收货方叫 Kestrel Holdings，没听说过，这就是问题。
+
+我在灰线合约板上挂了一份双人合约「码头夜班」：潮汐的码头闸门记录着 0917 那晚的进出。
+两个人一起接。在合约详情里点组队，两人都确认后由队长提交。
+
+—— Ledger</body>
+    <attachments>
+      <link comp="greyDHS" />
+      <note title="灰线 · 第二章">合约板（greyDHS）→「码头夜班」→ 组队、确认、提交。
+也可以用命令：team ui / team list / team join / team confirm / team submit。</note>
+    </attachments>
+  </email>
+</mission>

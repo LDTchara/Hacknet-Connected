@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 灰线频道：剧情 IRC + 延时动作的宿主（DelayHost）。所有玩家都是频道成员。 -->
+<Computer id="greyline" name="灰线 · 频道" security="3" allowsDefaultBootModule="false" type="empty">
+  <adminPass pass="moth-keeps-the-lights-on" />
+  <ports>22, 80</ports>
+  <portsForCrack val="101" />
+  <trace time="-1" />
+
+  <IRCDaemon themeColor="110,190,170" name="灰线" needsLogin="false">
+    <user name="Ledger" color="230,200,90" />
+    <user name="Moth" color="170,150,255" />
+    <user name="#P1NAME#" color="100,200,255" />
+    <user name="#P2NAME#" color="255,170,90" />
+    <post user="Moth">频道开了。老规矩：这里说的话不出这个频道。</post>
+    <post user="Moth">新来的两位：@#P1NAME# 管渗透，@#P2NAME# 管取证。有事直接 @ 对方。</post>
+  </IRCDaemon>
+
+  <FastActionHost />
+</Computer>

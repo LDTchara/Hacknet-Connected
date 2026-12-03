@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Nightjar 反击（第三章结束约 30 秒后，两人的机器上各执行一次）。
+     黑客脚本按角色分别打向各自的电脑，脚本里有逐条命令的 scope。 -->
+<ConditionalActions>
+  <Instantly>
+    <AddIRCMessage Author="Nightjar" TargetComp="greyline" Delay="0">你们在潮汐留下的脚印，大得像推土机。</AddIRCMessage>
+    <ShowNode Target="njBase" />
+    <LoadMission MissionName="Missions/Ch4/Counter.xml" />
+
+    <LaunchHackScript Filepath="HackerScripts/Nightjar.txt" SourceComp="njBase" TargetComp="playerCompP1"
+                      RequireLogsOnSource="false" RequireSourceIntact="false" players="p1" />
+    <LaunchHackScript Filepath="HackerScripts/Nightjar.txt" SourceComp="njBase" TargetComp="playerCompP2"
+                      RequireLogsOnSource="false" RequireSourceIntact="false" players="p2" />
+
+    <StartScreenBleedEffect AlertTitle="NIGHTJAR" CompleteAction="Actions/Ch4/Timeout.xml"
+                            TotalDurationSeconds="240" DelayHost="greyline" Delay="15">Nightjar 正在接管你的机器
+删除 njBase 上的 /sys/nightjar_link.dll
+一个人删就够</StartScreenBleedEffect>
+  </Instantly>
+</ConditionalActions>

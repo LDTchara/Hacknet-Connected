@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第一章 · p1 的目标（SSH + FTP 即可） -->
+<Computer id="tmRelay" name="潮汐物流 · 中继站 R2" security="2" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>21, 22</ports>
+  <portsForCrack val="2" />
+  <trace time="-1" />
+  <dlink target="tmArchive" />
+
+  <file path="home" name="relay_notes.txt">R2 值班记录
+
+- 归档服务器（archive）的维护账户是 archivist。
+- 按新规定，口令拆成两半分开保管：
+  前半段在这里：north
+  后半段由调度员保管，见调度邮箱。
+- 两半直接拼起来就是完整口令，中间不加任何符号。</file>
+
+  <file path="log" name="ids_alert.log">[IDS] 02:14:07 来自 #P2_IP# 的端口扫描，目标：调度邮件服务器
+[IDS] 02:14:09 来自 #P1_IP# 的连接，目标：R2
+[IDS] 02:14:10 规则 #44 未启用，告警已忽略</file>
+</Computer>

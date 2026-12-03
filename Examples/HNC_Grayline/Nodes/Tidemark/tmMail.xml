@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第一章 · p2 的目标（SMTP + Web 即可）。NPC 邮件服务器会由 HNC.Sync 同步给所有人。 -->
+<Computer id="tmMail" name="潮汐物流 · 调度邮件" security="2" allowsDefaultBootModule="false" type="empty">
+  <ports>25, 80</ports>
+  <portsForCrack val="2" />
+  <trace time="-1" />
+  <dlink target="tmArchive" />
+  <account username="dispatch" password="ferry55" type="mail" />
+
+  <file path="home" name="sticky_note.txt">调度台便签：
+邮箱 dispatch / ferry55
+（别再把密码贴在显示器上了 —— 运维）</file>
+
+  <mailServer name="Tidemark Mail" color="70,140,200" generateJunk="false">
+    <email recipient="dispatch" sender="archive-admin" subject="归档口令（后半段）">按规定拆分保管。
+你的后半段：gate7
+前半段在 R2 中继站的值班记录里。</email>
+    <email recipient="dispatch" sender="ops" subject="0917 批次">0917 批次的货单别走正常流程，直接进归档。
+收货方那边会派人来核对，别多问。</email>
+  </mailServer>
+</Computer>

@@ -20,6 +20,7 @@ public class ExtraEventsPlugin : HacknetPlugin
 
     public override bool Load()
     {
+        PluginKeepAlive.Keep(this, ModGUID);
         HarmonyPatchOnce.PatchAll(HarmonyInstance, typeof(ExtraEventsPlugin).Assembly);
         ActionTriggerInterceptor.EnsurePatched();
         Instance = this;
@@ -32,7 +33,11 @@ public class ExtraEventsPlugin : HacknetPlugin
 
         // ── 测试：直接订阅 PlayerEventAPI 的所有事件 ──
         PlayerEventAPI.OnFileSystemChanged += (comp, os, action, path, ip) =>
+        {
+            // 延时动作队列（.../runtime/）计时期间每帧都在变，不打印
+            if (path != null && (path.Contains("/runtime/") || path.EndsWith("/runtime"))) return;
             Console.WriteLine($"[EVENTEST] FS: {action} {comp.idName}/{path} ip={ip}");
+        };
 
         PlayerEventAPI.OnConnected += (comp, os) =>
             Console.WriteLine($"[EVENTEST] Connect: {comp.idName}");
@@ -70,12 +75,15 @@ public class ExtraEventsPlugin : HacknetPlugin
     }
 
 
+    /// <summary>
+    /// 只清本局的替换数据，不真正卸载：base.Unload 会撤掉补丁、并让 Pathfinder 删掉 Replace 动作和事件处理器，
+    /// 而再次进入扩展时这个插件不会重新加载（见 PluginKeepAlive）。
+    /// </summary>
     public override bool Unload()
     {
         RuntimeObjectRewriter.ClearSession();
         ReplacementCatalog.Clear();
-        Instance = null;
-        return base.Unload();
+        return true;
     }
     public static void Trigger(OS os, string Org, string Curr)
     {

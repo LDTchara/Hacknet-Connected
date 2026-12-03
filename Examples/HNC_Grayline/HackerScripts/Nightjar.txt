@@ -1,0 +1,12 @@
+config [TARGET_COMP] [SOURCE_COMP] 0.4 $#%#$
+connect $#%#$
+delay 1 $#%#$
+writel ---- NIGHTJAR ---- $#%#$
+writel 渗透位，你的 SSH 指纹我收下了。（只有 p1 能看到这行） $#%#${p1}
+writel 取证位，你翻过的邮件我都看过了。（只有 p2 能看到这行） $#%#${p2}
+delay 1 $#%#$
+delete /home grayline_id.txt $#%#$
+writel 你们的成员凭证没了。 $#%#$
+delay 1 $#%#$
+flash $#%#$
+disconnect $#%#$

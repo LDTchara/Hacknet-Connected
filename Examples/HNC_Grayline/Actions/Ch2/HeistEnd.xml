@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 双人合约完成：两个队员的机器上会同时执行。公开剧情的加分应该只算一次（阵营去重）。 -->
+<ConditionalActions>
+  <Instantly>
+    <RunFunction FunctionName="addRankSilent" FunctionValue="1" />
+    <RunFunction FunctionName="addFlags:heist_done" />
+  </Instantly>
+</ConditionalActions>

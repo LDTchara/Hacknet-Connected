@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第二章 · 双人合约 2 号位的目标。防火墙口令在钥匙柜里，要靠 1 号位告诉你。 -->
+<Computer id="tmDock" name="潮汐物流 · 码头闸门" security="3" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>21, 80</ports>
+  <portsForCrack val="1" />
+  <firewall level="7" solution="EBBTIDE" additionalTime="1.0" />
+  <trace time="-1" />
+
+  <file path="sys" name="gate_state.cfg">GATE=CLOSED
+LAST_OPEN=0917</file>
+</Computer>

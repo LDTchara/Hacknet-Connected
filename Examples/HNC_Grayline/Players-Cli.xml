@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 服务端和客户端都要放这一份（服务端主机也读它）。 -->
+<PlayersConfig>
+  <PlayersCount num="1" />   <!-- 客户端名额：一台服务端主机 + 一台客户端 -->
+  <PlayerToReplacements>
+    <Globle>
+      <PlayerReplacementsGroup name="p1">   <!-- 渗透 -->
+        <PTR Org="#PLAYERNAME#" Curr="#P1NAME#" />
+        <PTR Org="#PLAYER_IP#"  Curr="#P1_IP#" />
+      </PlayerReplacementsGroup>
+      <PlayerReplacementsGroup name="p2">   <!-- 取证 -->
+        <PTR Org="#PLAYERNAME#" Curr="#P2NAME#" />
+        <PTR Org="#PLAYER_IP#"  Curr="#P2_IP#" />
+      </PlayerReplacementsGroup>
+    </Globle>
+    <Private>
+      <!-- 第二章的双人合约：1 号拿钥匙，2 号开闸 -->
+      <PlayerReplacementsGroup name="heist" num="2">
+        <Player name="1">
+          <PTR Org="#PLAYERNAME#" Curr="#HEIST1NAME#" />
+          <PTR Org="#PLAYER_IP#"  Curr="#HEIST1_IP#" />
+        </Player>
+        <Player name="2">
+          <PTR Org="#PLAYERNAME#" Curr="#HEIST2NAME#" />
+          <PTR Org="#PLAYER_IP#"  Curr="#HEIST2_IP#" />
+        </Player>
+      </PlayerReplacementsGroup>
+    </Private>
+  </PlayerToReplacements>
+  <PlayerNodes>
+    <PlayerNode id="playerCompP1" players="p1" />
+    <PlayerNode id="playerCompP2" players="p2" />
+  </PlayerNodes>
+</PlayersConfig>

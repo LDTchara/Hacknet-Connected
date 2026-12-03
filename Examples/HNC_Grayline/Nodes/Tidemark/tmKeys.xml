@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第二章 · 双人合约 1 号位的目标。两种工具都能打开（只需 1 个端口）。 -->
+<Computer id="tmKeys" name="潮汐物流 · 钥匙柜" security="2" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>22, 25</ports>
+  <portsForCrack val="1" />
+  <trace time="-1" />
+
+  <file path="home" name="dock_gate.txt">码头闸门控制器
+防火墙口令：EBBTIDE
+（夜班交接时请当面口头传达，不要写进邮件）</file>
+</Computer>

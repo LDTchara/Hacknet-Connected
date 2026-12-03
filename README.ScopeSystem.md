@@ -126,7 +126,8 @@ XML（players / group）
 
 | 体系 | 怎么门控 |
 |---|---|
-| 原版 Action（`SA*`）、Condition（`SC*`）、Goal（`MisisonGoal` 子类） | 启动时枚举 Hacknet 本体的 `Trigger` / `Check` / `isComplete` |
+| 原版 Action（`SA*`）、Condition（`SC*`）、Goal（`MisisonGoal` 子类） | 启动时枚举 Hacknet 本体的 `Trigger` / `Check` / `isComplete`，逐个打前置 |
+| `<OnConnect>` | 例外：Pathfinder 用 IL 改写了 `SCOnConnect.Check`，不能再打前置。带 scope 的 OnConnect 读入时换成 HNC 的子类，在子类里判断 |
 | Pathfinder 的 `DelayablePathfinderAction` | 补它唯一的 `Trigger` |
 | Pathfinder 和第三方程序集里的 Action、Condition、Goal | 所有插件加载完后再补（`Shared/Scope/ScopeHost.cs`） |
 | Faction 动作（`CustomFactionAction`） | 单独补（`ScopeFactionPatches.cs`） |

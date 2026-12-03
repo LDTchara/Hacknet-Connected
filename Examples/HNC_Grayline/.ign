@@ -1,0 +1,8 @@
+# 不参与扩展文件校验的路径（只看服务端这一份）
+# mod 运行时会改写自己的配置文件，各人可能不同
+Plugins/Configs/
+Plugins/Font/HacknetFontReplace.config.xml
+
+# 仓库说明和忽略规则不会影响游戏内容
+.gitignore
+README.md

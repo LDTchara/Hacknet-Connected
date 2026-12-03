@@ -174,21 +174,22 @@ public class AddServerScreen : GameScreen
             return false;
         }
 
-        if (isEditMode && promptIndex < answers.Count)
-            answers[promptIndex] = answer;
-        else
-            answers.Add(answer);
-
         if (promptIndex == 0 && !isEditMode)
         {
             if (ClientProfileStorage.Servers.Any(s =>
                 s.HostName.Equals(answer, StringComparison.OrdinalIgnoreCase)))
             {
                 history.Add($"ERROR: Server '{answer}' already exists.");
-                answers.RemoveAt(answers.Count - 1);
                 return false;
             }
         }
+
+        // 这一步已经有答案（保存失败后重填、回退后再前进）就覆盖，不要追加：
+        // 追加会让 answers 和 prompts 错位，保存时一直读到旧的错误值
+        if (promptIndex < answers.Count)
+            answers[promptIndex] = answer;
+        else
+            answers.Add(answer);
 
         promptIndex++;
         if (promptIndex >= prompts.Count)

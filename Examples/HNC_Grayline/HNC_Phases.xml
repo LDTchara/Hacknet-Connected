@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 阶段预设：游戏开始后才加入（或存档落后）的玩家可以在大厅里选一章直接进入。
+     条件按服务端的全局 flag 判断。
+     标题和说明显示在大厅里，那时中文字体 mod 还没生效，只能用英文。两个角色用同一份预设，按角色的差别写在起始动作的 players 里。 -->
+<HNCPhases>
+  <Phase id="A" title="Ch1 - The Job">
+    <Description>Start from the beginning.</Description>
+  </Phase>
+
+  <Phase id="B" title="Ch2 - Night Shift">
+    <Description>Manifest delivered. The contract board is open.</Description>
+    <Conditions><RequireFlags>ch1_done</RequireFlags></Conditions>
+    <Set p="p1" pth="Sets/B.xml" />
+    <Set p="p2" pth="Sets/B.xml" />
+  </Phase>
+
+  <Phase id="C" title="Ch3 - Core Dispatch">
+    <Description>Dock records obtained. Breach core dispatch together.</Description>
+    <Conditions><RequireFlags>heist_done</RequireFlags></Conditions>
+    <Set p="p1" pth="Sets/C.xml" />
+    <Set p="p2" pth="Sets/C.xml" />
+  </Phase>
+
+  <Phase id="D" title="Ch4 - Counterstrike">
+    <Description>Nightjar is striking back.</Description>
+    <Conditions><RequireFlags>ch3_done</RequireFlags></Conditions>
+    <Set p="p1" pth="Sets/D.xml" />
+    <Set p="p2" pth="Sets/D.xml" />
+  </Phase>
+
+  <Phase id="E" title="Finale - Sync">
+    <Description>Start the Sequencer together.</Description>
+    <Conditions><RequireFlags>ch4_done</RequireFlags></Conditions>
+    <Set p="p1" pth="Sets/E.xml" />
+    <Set p="p2" pth="Sets/E.xml" />
+  </Phase>
+</HNCPhases>

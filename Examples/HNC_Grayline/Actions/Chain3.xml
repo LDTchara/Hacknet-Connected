@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 等第三章结束。这里放了两个带 scope 的延时动作，用来测"存档 → 读档后仍按玩家分流"。 -->
+<ConditionalActions>
+  <HasFlags requiredFlags="ch3_done">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="2">航线表上写着一个名字：Nightjar。所有对接都走他的中继。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="5">@#P2NAME# 我给你准备了点东西，两分钟后送到你机器上。</AddIRCMessage>
+
+    <SaveGame DelayHost="greyline" Delay="3" />
+
+    <!-- 原版延时动作 + scope：约 120 秒后，只有 p2 收到 -->
+    <AddConditionalActions Filepath="Actions/Ch3/MothDrop.xml" DelayHost="greyline" Delay="120" players="p2" />
+    <!-- Pathfinder 延时动作 + 多角色 scope：约 150 秒后，两人都能用 Sequencer「Finale」 -->
+    <ActivateCustomSeq Name="Finale" DelayHost="greyline" Delay="150" players="p1,p2" />
+
+    <!-- 30 秒后 Nightjar 反击 -->
+    <AddConditionalActions Filepath="Actions/Ch4/Strike.xml" DelayHost="greyline" Delay="30" />
+    <AddConditionalActions Filepath="Actions/Chain4.xml" />
+  </HasFlags>
+</ConditionalActions>

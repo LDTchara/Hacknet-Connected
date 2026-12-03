@@ -1,0 +1,6 @@
+# 第三方中文字体 mod（Fengxu 的 HacknetFontReplace 和 HarmonyOS Sans 字体），从 SR.OS 复制，不提交到仓库
+Plugins/HacknetFontReplace.dll
+Plugins/Font/
+# 运行时生成
+Plugins/Configs/
+Config.tmp

@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
@@ -68,9 +69,24 @@ public static class ScopePatches
         if (__result != null && _pendingCondScope != null)
             ScopeManager.Register(__result, _pendingCondScope);
         _pendingCondScope = null;
+        SwapGatedOnConnect(ref __result);
     }
 
     [ThreadStatic] private static ScopeInfo _pendingCondScope;
+
+    /// <summary>
+    /// 带 scope 的原版 OnConnect 换成 HNC 的子类（在子类的 Check 里判断 scope）：
+    /// SCOnConnect.Check 被 Pathfinder 用 ILManipulator 改写过，不能再打门控前置。见 Shared/Scope/GatedOnConnect.cs。
+    /// </summary>
+    private static void SwapGatedOnConnect(ref SerializableCondition cond)
+    {
+        if (cond == null || cond.GetType() != typeof(global::Hacknet.SCOnConnect)) return;
+        var scope = ScopeManager.GetScope(cond);
+        if (scope == null || scope.IsPublic) return;
+        var gated = HNC.Scope.Gated.SCOnConnect.From((global::Hacknet.SCOnConnect)cond);
+        ScopeManager.Register(gated, scope);
+        cond = gated;
+    }
 
     /// <summary>
     /// 原版 SerializableAction.Deserialize(XmlReader) — 读 players/group 属性。
@@ -136,6 +152,7 @@ public static class ScopePatches
     {
         if (__result == null) return;
         TryRegisterFromElementInfo(conditionInfo, __result);
+        SwapGatedOnConnect(ref __result);
     }
 
     // ═════════════════════════════════════════════════════════════
@@ -216,27 +233,77 @@ public static class ScopePatches
 }
 
 /// <summary>
+/// Pathfinder 写存档时，挂着的条件动作集里的原版动作 / 条件走 SaveWriter（类型名当标签、公开字段当属性），
+/// 不经过 GetSaveString，players / group 会丢：读档后这些私有剧情变成所有人都执行。在这里写回。
+/// 单独一个补丁类：万一某个 Pathfinder 版本没有这两个方法，只跳过这里。
+/// </summary>
+[HarmonyPatch]
+public static class ScopeSaveWriterPatches
+{
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(SaveWriter), nameof(SaveWriter.GetActionSaveElement))]
+    public static void ActionPostfix(SerializableAction action, XElement __result) => Write(action, __result);
+
+    [HarmonyPostfix]
+    [HarmonyPatch(typeof(SaveWriter), nameof(SaveWriter.GetConditionSaveElement))]
+    public static void ConditionPostfix(SerializableCondition cond, XElement __result) => Write(cond, __result);
+
+    private static void Write(object item, XElement e)
+    {
+        if (item == null || e == null) return;
+        var scope = ScopeManager.GetScope(item);
+        if (scope == null || scope.IsPublic) return;
+        e.SetAttributeValue("players", scope.Players);
+        e.SetAttributeValue("group", scope.Group);
+    }
+}
+
+/// <summary>
 /// 批量门控：自动枚举所有 SA*.Trigger(object) / SC*.Check(object) /
 /// DelayablePathfinderAction.Trigger(object) / MisisonGoal.isComplete
 /// 并统一在 ScopeGatePrefix 中拦截。
 ///
-/// ⚠ 此类必须保持"命名约定模式"：
-///   - 方法名必须是 TargetMethods()（Harmony 命名约定，旧版 Harmony 无
-///     [HarmonyTargetMethods("...")] 字符串构造函数，只能靠约定名）
-///   - 类内不能有任何带方法级 [HarmonyPatch] 注解的方法
-/// 否则 Harmony 会抛 "You cannot combine TargetMethod, TargetMethods or
-/// PatchAll with individual annotations"。
+/// 不再用 Harmony 的 TargetMethods 约定：由 Load 调用 Apply() 逐个方法打，见 Apply 的说明。
 /// </summary>
-[HarmonyPatch]
 internal static class ScopeGatePatches
 {
+    /// <summary>
+    /// Load 时调用：逐个方法打门控前置。不用 Harmony 的 TargetMethods 约定一次性打，
+    /// 因为一组里只要有一个方法和别的补丁冲突（"Bad label content in ILGenerator"），整组都打不上。
+    /// 打不上的跳过并记下方法名，再把这条前置撤掉，免得它留在补丁表里拖累别的 mod 补同一个方法。
+    /// </summary>
+    internal static void Apply(Harmony harmony)
+    {
+        var prefix = typeof(ScopeGatePatches).GetMethod(nameof(ScopeGatePrefix), BindingFlags.Public | BindingFlags.Static)!;
+        var gate = new HarmonyMethod(prefix);
+        int ok = 0, failed = 0;
+        // SCOnConnect.Check 不补（和 Pathfinder 的 IL 改写冲突），带 scope 的 OnConnect 换成子类，见 SwapGatedOnConnect
+        foreach (var m in GateTargets().Where(m => m != null && m.DeclaringType != typeof(global::Hacknet.SCOnConnect)).Distinct())
+        {
+            try
+            {
+                harmony.Patch(m, prefix: gate);
+                ok++;
+            }
+            catch (Exception ex)
+            {
+                failed++;
+                var inner = ex;
+                while (inner.InnerException != null) inner = inner.InnerException;
+                Console.WriteLine($"[ScopeGate] {m.DeclaringType?.FullName}.{m.Name} 打不上门控，已跳过（这个类型的 scope 不生效）：{inner.Message}");
+                try { harmony.Unpatch(m, prefix); } catch { }
+            }
+        }
+        Console.WriteLine($"[ScopeGate] 门控 {ok} 个方法" + (failed > 0 ? $"，{failed} 个打不上" : ""));
+    }
+
     /// <summary>
     /// 自动枚举所有需要门控的 Trigger/Check 方法：
     ///   原版 26 个 SA* 的 Trigger(object)
     ///   原版 6 个 SC* 的 Check(object)
     ///   PF DelayablePathfinderAction.Trigger(object) — sealed override 唯一入口
     /// </summary>
-    public static IEnumerable<MethodBase> TargetMethods()
+    private static IEnumerable<MethodBase> GateTargets()
     {
         // ① 原版所有 SA* 的 Trigger(object)
         var saBase = typeof(SerializableAction);
@@ -274,14 +341,12 @@ internal static class ScopeGatePatches
 
     /// <summary>
     /// PostLoad 时调用：Hacknet.dll 之外的程序集（PathfinderAPI、第三方 mod）里的
-    /// Condition.Check / Goal.isComplete / Action.Trigger 补门控（TargetMethods 只覆盖 Hacknet 本体）。
-    /// 本方法没有 Harmony 注解，不会和 TargetMethods 约定冲突。
+    /// Condition.Check / Goal.isComplete / Action.Trigger 补门控（Apply 只覆盖 Hacknet 本体）。
     /// </summary>
     internal static void PatchExternalGates(Harmony harmony) =>
         HNC.Scope.ScopeHost.PatchExternalGates(harmony, typeof(ScopeGatePatches).GetMethod(
             nameof(ScopeGatePrefix), BindingFlags.Public | BindingFlags.Static)!, "ScopeGate");
 
-    [HarmonyPrefix]
     public static bool ScopeGatePrefix(object __instance)
     {
         var scope = ScopeManager.GetScope(__instance);

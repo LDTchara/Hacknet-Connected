@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第一章 · 打不开，只能用拼好的口令登录：archivist / northgate7 -->
+<Computer id="tmArchive" name="潮汐物流 · 归档" security="4" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>21, 22, 25, 80</ports>
+  <portsForCrack val="101" />
+  <trace time="-1" />
+  <account username="archivist" password="northgate7" type="admin" />
+
+  <file path="home/0917" name="manifest.txt">潮汐物流 · 货单
+批次：0917
+货单号：TM-0917
+品名：冷链设备（申报）
+收货方：Kestrel Holdings
+经手：N.
+备注：本单不入财务系统。</file>
+</Computer>

@@ -53,6 +53,10 @@
 
 **flag**（只在本机，不走全局同步）：`CustomSeq_Name1` → 启动后 `CustomSeq_Name1_Activated` → 完成后移除。
 
+**完成时关闭窗口**：原版的 Sequencer 进入运行状态后关不掉（被关掉会立刻重建）。执行 `CompleteCustomSeq` 时，HNC 会把本机对应的 Sequencer 程序关掉：断开连接，恢复地图的暗化。
+
+**本机才有**：开放标记只加在执行 `ActivateCustomSeq` 的那台机器上。别人开放了不代表你也能用，作者要保证每个需要的人都执行到这个动作。调试时可以用原版的 `addflag CustomSeq_名字`（需要 `-enabledebug` 启动）。
+
 **用哪个**：只有一个可用时直接用；有多个时在程序界面里列出来选；也可以带参数运行，指定名字。
 
 ## 4. 进行中不允许退出

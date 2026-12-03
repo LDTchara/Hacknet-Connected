@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第三章 · 共享节点：端口、代理、防火墙进度所有人共享。
+     需要 5 个端口：p1 有 21/22/1433，p2 有 25/80/104，一个人凑不齐。 -->
+<Computer id="tmCore" name="潮汐物流 · 核心调度" security="5" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <HNCShared />
+  <ports>21, 22, 25, 80, 1433, 104</ports>
+  <portsForCrack val="5" />
+  <proxy time="4" />
+  <firewall level="6" solution="RIPTID" additionalTime="1.0" />
+  <admin type="progress" />
+  <trace time="-1" />
+
+  <file path="home" name="kestrel_routes.txt">Kestrel Holdings 航线表（节选）
+0917 → 外港 3 号泊位 → 中转 → 不详
+联系人：Nightjar
+备注：所有对接走 Nightjar 的中继，不走潮汐的网络。</file>
+</Computer>

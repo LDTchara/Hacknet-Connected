@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 开局（两人的机器上各执行一次）。带 players 的只在对应角色那里执行。 -->
+<ConditionalActions>
+  <Instantly>
+    <RunFunction FunctionName="setFaction:grayline" />
+
+    <!-- 两人的工具不同：p1 = SSH + FTP，p2 = SMTP + Web -->
+    <AddAsset FileName="SSHcrack.exe" FileContents="#SSH_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" players="p1" />
+    <AddAsset FileName="FTPBounce.exe" FileContents="#FTP_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" players="p1" />
+    <AddAsset FileName="SMTPoverflow.exe" FileContents="#SMTP_CRACK#" TargetComp="playerCompP2" TargetFolderpath="bin" players="p2" />
+    <AddAsset FileName="WebServerWorm.exe" FileContents="#WEB_CRACK#" TargetComp="playerCompP2" TargetFolderpath="bin" players="p2" />
+
+    <!-- 各自的目标只出现在各自的地图上 -->
+    <ShowNode Target="tmRelay" players="p1" />
+    <ShowNode Target="tmMail" players="p2" />
+
+    <ChangeAlertIcon Target="greyline" Type="irc" />
+    <AddConditionalActions Filepath="Actions/Chain1.xml" />
+
+    <!-- 公开的剧情 IRC：每台机器各执行一次，频道里应该只出现一次 -->
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="3">人到齐了。委托在你们邮箱里，先看。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="6">@#P1NAME# 你的工具是 SSH 和 FTP，中继站 R2 已经标在你地图上了。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="8">@#P2NAME# 你拿的是 SMTP 和 Web，调度邮件服务器归你。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="11">提醒一下：#P2NAME# 的机器在 #P2_IP#，#P1NAME# 的在 #P1_IP#。别互相打。</AddIRCMessage>
+  </Instantly>
+</ConditionalActions>

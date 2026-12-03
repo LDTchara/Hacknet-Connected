@@ -420,6 +420,8 @@ internal static class EventReceiver
         string compID = parts[1];
         string filePath = parts.Length > 2 ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(parts[2])) : "";
         string sourceIP = parts[3];
+        // 延时动作队列（.../runtime/）不接收：旧版本的对端可能还会发
+        if (HNC.NodeSync.LocalOnlyFiles.Is(filePath)) return;
         string raw = parts.Length > 4 ? parts[4] : null;
         string content = raw != null ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(raw)) : null;
         string fromName = parts.Length > 5 ? parts[5] : null;
@@ -464,6 +466,8 @@ internal static class EventReceiver
                     Console.WriteLine("[EventRecv] FileMoved: missing fromName/toName");
                 break;
         }
+        // 应用的改动不是本机产生的：让文件检测器记下当前状态，不要再转发回去
+        ServerClientEventsMod.Events.PlayerEventAPI.AbsorbRemoteFileChange(comp);
         }
         finally
         {

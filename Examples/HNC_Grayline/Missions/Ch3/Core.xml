@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第三章 · 共享节点。每个人都要自己拿管理员权限，但端口、代理、防火墙进度是共享的。 -->
+<mission id="grayline_ch3" activeCheck="true">
+  <goals>
+    <goal type="getadmin" target="tmCore" />
+  </goals>
+  <missionEnd val="0">loadConditionalActions:Actions/Ch3/End.xml</missionEnd>
+  <nextMission>NONE</nextMission>
+  <email>
+    <sender>Ledger</sender>
+    <subject>核心调度</subject>
+    <body>码头记录显示 0917 那批货当晚就转走了，转运指令来自潮汐的核心调度服务器。
+
+这台机器要 5 个端口，你们谁都凑不齐，得一起打：
+你开的端口对方那边也算开了，代理两个人一起压，防火墙的分析进度也是共用的。
+
+都进去以后，我要看它的航线表。
+
+—— Ledger</body>
+    <attachments>
+      <link comp="tmCore" />
+      <note title="灰线 · 第三章">核心调度（tmCore）：共享节点。
+#P1NAME#：21 / 22 / 1433　　#P2NAME#：25 / 80 / 104　　需要 5 个。
+代理：shell 一起压。防火墙：analyze 次数两人累加，solve 一人成功即可。
+每个人都要自己 porthack 拿管理员。</note>
+    </attachments>
+  </email>
+</mission>

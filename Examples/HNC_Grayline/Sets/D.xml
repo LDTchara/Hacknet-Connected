@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<HNCSet title="Ch4 - Counterstrike">
+  <Description>Nightjar's relay is exposed.</Description>
+  <StartingMission>Missions/Ch4/Counter.xml</StartingMission>
+  <StartingActions>Actions/Sets/D.xml</StartingActions>
+  <Flags>ch1_done,heist_done,ch3_done</Flags>
+</HNCSet>

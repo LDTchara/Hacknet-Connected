@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 灰线的信用评级。rank 所有玩家共用；阈值动作在每个人那里各触发一次，带 players 的只给对应角色。 -->
+<CustomFaction name="灰线" id="grayline" playerVal="0">
+  <Action ValueRequired="1">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="1">灰线信用评级：1。合约板对你们开放了。</AddIRCMessage>
+  </Action>
+
+  <!-- 评级 2：两人各得一个新工具，为第三章的 5 个端口做准备 -->
+  <Action ValueRequired="2" players="p1">
+    <AddAsset FileName="SQL_MemCorrupt.exe" FileContents="#SQL_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" />
+  </Action>
+  <Action ValueRequired="2" players="p2">
+    <AddAsset FileName="KBT_PortTest.exe" FileContents="#MEDICAL_PROGRAM#" TargetComp="playerCompP2" TargetFolderpath="bin" />
+  </Action>
+  <Action ValueRequired="2">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="1">评级 2。#P1NAME# 拿 SQL，#P2NAME# 拿 KBT，看看各自的 bin。</AddIRCMessage>
+  </Action>
+
+  <Action ValueRequired="3">
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="1">评级 3。从现在起你们是灰线的正式成员。</AddIRCMessage>
+  </Action>
+</CustomFaction>

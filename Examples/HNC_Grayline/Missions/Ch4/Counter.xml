@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第四章 · 删掉 Nightjar 中继上的链接文件。文件删除会同步，一个人删掉，两边都完成。 -->
+<mission id="grayline_ch4" activeCheck="true">
+  <goals>
+    <goal type="filedeletion" target="njBase" path="sys" file="nightjar_link.dll" />
+  </goals>
+  <missionEnd val="0">loadConditionalActions:Actions/Ch4/End.xml</missionEnd>
+  <nextMission>NONE</nextMission>
+  <email>
+    <sender>Moth</sender>
+    <subject>他在反咬</subject>
+    <body>Nightjar 顺着你们留在潮汐的脚印摸过来了。
+
+他的中继已经出现在你们地图上。删掉 sys 里的 nightjar_link.dll，连接就断了。
+一个人删就够，动作快。
+
+—— Moth</body>
+    <attachments>
+      <link comp="njBase" />
+      <note title="灰线 · 第四章">Nightjar 中继（njBase）：2 个端口，各自的工具都够用。
+目标：删除 /sys/nightjar_link.dll。
+红屏倒计时结束也不会失败，但 Moth 会嘲笑你们。</note>
+    </attachments>
+  </email>
+</mission>

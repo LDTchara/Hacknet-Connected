@@ -9,6 +9,9 @@ namespace ServerClientEventsMod.Events;
 /// </summary>
 public static class PlayerEventAPI
 {
+    /// <summary>远端的文件改动应用到本机后调用，免得文件检测器把它当成本机改动再转发回去（见 FileSystemDetector.Absorb）</summary>
+    public static void AbsorbRemoteFileChange(Computer comp) => FileSystemDetector.Absorb(comp);
+
     // ---- 连接 ----
     public static event Action<Computer, OS> OnConnected;
     public static event Action<string, OS> OnDisconnected;

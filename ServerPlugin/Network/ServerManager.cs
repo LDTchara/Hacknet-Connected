@@ -687,11 +687,13 @@ internal static class ServerManager
     {
         int count = 0;
         string path = string.IsNullOrEmpty(parentPath) ? folder.name : parentPath + "/" + folder.name;
+        if (HNC.NodeSync.LocalOnlyFiles.Is(path)) return 0;   // 延时动作队列不同步
 
         // 发送子文件夹
         foreach (var sub in folder.folders)
         {
             string subPath = path + "/" + sub.name;
+            if (HNC.NodeSync.LocalOnlyFiles.Is(subPath)) continue;
             string encodedSubPath = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(subPath ?? ""));
                 string msg = $"EVENT:FILE:FolderAdded:{comp.idName}:{encodedSubPath}:{comp.ip}";
             SendEvent(msg);
@@ -1080,6 +1082,8 @@ internal static class ServerManager
             string compID = parts[3];
             string filePath = parts.Length > 4 ? System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(parts[4])) : "";
             string sourceIP = parts.Length > 5 ? parts[5] : os.thisComputer.ip;
+            // 延时动作队列（.../runtime/）不接收：旧版本的客户端可能还会发
+            if (HNC.NodeSync.LocalOnlyFiles.Is(filePath)) return;
 
             var comp = os.netMap?.nodes?.Find(c =>
                 c.idName.Equals(compID, StringComparison.OrdinalIgnoreCase));
@@ -1217,6 +1221,8 @@ internal static class ServerManager
         }
         finally
         {
+            // 应用的改动不是本机产生的：让文件检测器记下当前状态，不要再转发回去
+            ServerClientEventsMod.Events.PlayerEventAPI.AbsorbRemoteFileChange(comp);
             EventForwarder.Suppress = false;
         }
     }

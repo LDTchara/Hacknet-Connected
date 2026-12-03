@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 结局 -->
+<ConditionalActions>
+  <Instantly>
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="2">同步断了。0917 的记录现在只在我们手里。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="5">Kestrel 背后是谁，下回再说。</AddIRCMessage>
+    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="8">@everyone 辛苦了。灰线收工。</AddIRCMessage>
+    <SaveGame DelayHost="greyline" Delay="10" />
+  </Instantly>
+</ConditionalActions>

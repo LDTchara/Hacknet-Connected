@@ -24,6 +24,8 @@ internal static class EventForwarder
         EventManager<PlayerFileSystemEvent>.AddHandler(e =>
         {
             if (Suppress) return;
+            // 延时动作队列（.../runtime/）各机器各管各的，不转发
+            if (HNC.NodeSync.LocalOnlyFiles.Is(e.Path)) return;
             string contentPart = "";
             if (e.Content != null && (e.Action == FileSystemAction.FileAdded || e.Action == FileSystemAction.FileContentChanged))
             {

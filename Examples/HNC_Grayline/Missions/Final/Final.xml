@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 终章 · 两人一起启动 Sequencer「Finale」。 -->
+<mission id="grayline_final" activeCheck="true">
+  <goals>
+    <goal type="hasflag" target="grayline_end" />
+  </goals>
+  <missionEnd val="0">loadConditionalActions:Actions/Final/End.xml</missionEnd>
+  <nextMission>NONE</nextMission>
+  <email>
+    <sender>Ledger</sender>
+    <subject>最后一步</subject>
+    <body>潮汐要把 0917 的记录同步到卫星上行和异地备份，同步完就再也抹不掉了。
+两条线必须同时切：#P1NAME# 去上行，#P2NAME# 去备份。
+
+我放了一个 ESequencer 在你们的 bin 里。运行它，选 Finale：
+一个人点 ACTIVATE，另一个人点 JOIN，人齐后发起的人点 START。
+
+—— Ledger</body>
+    <attachments>
+      <note title="灰线 · 终章">运行 ESequencer.exe → Finale。
+#P1NAME#：卫星上行（tmUplink），21 / 22 / 1433。
+#P2NAME#：异地备份（tmBackup），25 / 80 / 104。
+两边都拿到管理员权限即完成。进行中不能退出游戏。</note>
+    </attachments>
+  </email>
+</mission>

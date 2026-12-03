@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 只在 p2 那里执行（由 Chain3 里带 players="p2" 的延时动作加载） -->
+<ConditionalActions>
+  <Instantly>
+    <AddAsset FileName="moth_gift.txt" FileContents="Moth 的礼物：这份文件只该由 p2 的机器创建。如果 p1 也执行了这个动作，频道里会多出一条 Moth 的消息。" TargetComp="playerCompP2" TargetFolderpath="home" />
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="1">@#P2NAME# 送到了，在你的 home 里。（这条应该只出现一次）</AddIRCMessage>
+  </Instantly>
+</ConditionalActions>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 双人合约开始（每个队员接受任务时各执行一次）。按组队位置分流。 -->
+<ConditionalActions>
+  <Instantly>
+    <ShowNode Target="tmKeys" group="heist" players="1" />
+    <ShowNode Target="tmDock" group="heist" players="2" />
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="2">@#HEIST1NAME# 钥匙柜归你，只有你地图上有它。</AddIRCMessage>
+    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="4">@#HEIST2NAME# 码头闸门归你。有防火墙，口令找 #HEIST1NAME# 要。</AddIRCMessage>
+  </Instantly>
+
+  <!-- 公开：谁拿到都算，flag 全局 -->
+  <OnAdminGained target="tmKeys">
+    <RunFunction FunctionName="addFlags:heist_keys" />
+  </OnAdminGained>
+  <OnAdminGained target="tmDock">
+    <RunFunction FunctionName="addFlags:heist_dock" />
+  </OnAdminGained>
+</ConditionalActions>

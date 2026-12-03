@@ -145,10 +145,12 @@ internal static class SequencerScope
 
         [ThreadStatic] private static SeqRun? _pending;
         [ThreadStatic] private static bool _blocked;
+        [ThreadStatic] private static string? _blockMessage;
 
         private static void Prefix(OS operatingSystem, string[] p)
         {
             _blocked = false;
+            _blockMessage = null;
             var run = new SeqRun();
             try
             {
@@ -158,15 +160,29 @@ internal static class SequencerScope
                 run.Options = opts;
 
                 string? pick = null;
-                if (_activeSeq != null) pick = _activeSeq;   // 已启动的被关掉后自己重建
+                // 已启动的被关掉后自己重建。但只在它仍然可用时：回档后进程里还留着上一局的记录，
+                // 比如一个没配目标的"默认"，照搬会再次 NRE（MoveToActiveState → discoverNode(null)）
+                if (_activeSeq != null && opts.Any(o => o.Equals(_activeSeq, StringComparison.OrdinalIgnoreCase))) pick = _activeSeq;
                 else
                 {
                     var arg = (p ?? Array.Empty<string>()).FirstOrDefault(a => !string.IsNullOrEmpty(a) && opts.Any(o => o.Equals(a, StringComparison.OrdinalIgnoreCase)));
                     if (arg != null) pick = opts.First(o => o.Equals(arg, StringComparison.OrdinalIgnoreCase));
-                    else if (opts.Count <= 1) pick = opts.FirstOrDefault() ?? "";
+                    else if (opts.Count == 1) pick = opts[0];
+                    else if (opts.Count == 0)
+                    {
+                        // 没有默认 Sequencer（ExtensionInfo 里没配目标），也没有开放的自定义 Sequencer：
+                        // 不能按原版启动，原版会去连一个不存在的目标，启动时 NRE
+                        _blocked = true;
+                        _blockMessage = "SEQUENCER ERROR: No sequencer is available to you yet.";
+                        Console.WriteLine("[Sequencer] 没有可用的 Sequencer（默认的没配目标，自定义的都没开放）");
+                    }
                 }
 
-                if (pick == null)
+                if (_blocked)
+                {
+                    // 上面判定没有可用的：什么都不选
+                }
+                else if (pick == null)
                 {
                     run.Selecting = true;
                     SequencerConfig.Apply("");   // 先还原成默认，选了再换
@@ -200,7 +216,8 @@ internal static class SequencerScope
             }
             if (!_blocked) return;
             _blocked = false;
-            operatingSystem?.write("SEQUENCER ERROR: This sequencer is not configured for you.");
+            operatingSystem?.write(_blockMessage ?? "SEQUENCER ERROR: This sequencer is not configured for you.");
+            _blockMessage = null;
             __instance.isExiting = true;
         }
     }
@@ -713,6 +730,7 @@ internal static class SequencerScope
         }
         if (_activeSeq != null && _activeSeq.Equals(name, StringComparison.OrdinalIgnoreCase)) _activeSeq = null;
         _lockCheckedAt = DateTime.MinValue;
+        CloseRunning(name);
         // 不知道它是组队的还是单人的：两个会话标识都报（没有的终端会忽略）
         foreach (var key in new[] { name, $"{name}#{MyPlayerId()}" })
         {
@@ -720,6 +738,31 @@ internal static class SequencerScope
             if (IsOnline()) Send(SequencerProtocol.EncodeSeq(SequencerProtocol.Done, key));
         }
         Console.WriteLine($"[Sequencer] 完成 {(name.Length > 0 ? name : "(默认)")}");
+    }
+
+    /// <summary>
+    /// 完成时关掉这个 Sequencer 的程序窗口。原版的 Sequencer 进入运行（Active）状态后关不掉：
+    /// Killed() 会在下一帧重建一个。先把状态改回"不可用"（枚举的第一个值 Unavaliable），再让它退出，
+    /// 原版的 Killed() 就会走不重建的分支（恢复地图、断开连接）。
+    /// </summary>
+    private static void CloseRunning(string name)
+    {
+        var stateField = ExeType == null ? null : AccessTools.Field(ExeType, "state");
+        if (stateField == null) return;
+        foreach (var (exe, run) in LiveRuns().ToList())
+        {
+            if (!run.Name.Equals(name, StringComparison.OrdinalIgnoreCase) || Closed(exe)) continue;
+            try
+            {
+                stateField.SetValue(exe, Enum.ToObject(stateField.FieldType, 0));
+                exe.isExiting = true;
+                Console.WriteLine($"[Sequencer] 关闭已完成的 {(name.Length > 0 ? name : "(默认)")}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Sequencer] 关闭程序失败: {ex.Message}");
+            }
+        }
     }
 
     public static void RegisterActions()

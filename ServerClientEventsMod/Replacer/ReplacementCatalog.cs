@@ -39,6 +39,11 @@ internal static class ReplacementCatalog
 
     internal static void BeginSession()
     {
+        // 单 dll 构建时这份代码编进了 HNC 插件：补丁会打上，但 ExtraEventsPlugin.Load() 不一定执行，
+        // _globalPath 就是 null，下面把"必需文件不存在"当成错误抛出，开局直接失败。用到时补一次初始化。
+        if (string.IsNullOrWhiteSpace(_globalPath))
+            Initialize();
+
         var combined = NewMap();
         MergeFile(combined, _globalPath, required: true);
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第三章：拿到核心调度管理员的人执行（两个人都可能执行，加分应只算一次） -->
+<ConditionalActions>
+  <Instantly>
+    <RunFunction FunctionName="addRankSilent" FunctionValue="1" />
+    <RunFunction FunctionName="addFlags:ch3_done" />
+  </Instantly>
+</ConditionalActions>

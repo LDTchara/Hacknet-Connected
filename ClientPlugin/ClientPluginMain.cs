@@ -68,9 +68,14 @@ public class ClientPluginMain : HacknetPlugin
 
     public override bool Load()
     {
+        // 整个进程只加载一次：Pathfinder 再次进入扩展时不再重新加载这个插件（见 PluginKeepAlive）
+        ServerClientEventsMod.Events.PluginKeepAlive.Keep(this, ModGUID);
         _harmony = new Harmony(ModGUID);
         // 单 dll 合并构建时，ServerClientEventsMod 的 Load 也会 PatchAll 同一个程序集；这里去重
         ServerClientEventsMod.Events.HarmonyPatchOnce.PatchAll(_harmony, typeof(ClientPluginMain).Assembly);
+        // 原版动作 / 条件 / 任务目标的 scope 门控：逐个方法打，个别打不上不影响其余
+        ScopeGatePatches.Apply(_harmony);
+        HNC.Scope.Gated.OnConnectGate.Allows = ScopeGatePatches.ScopeGatePrefix;
 
         // Scope 通用层：其他 mod 通过 HNC.Scope.HncScope 使用（和剧情对象走同一套门控）
         HNC.Scope.HncScope.Runtime = new HNC.Scope.ScopeHost(_harmony,
@@ -99,8 +104,25 @@ public class ClientPluginMain : HacknetPlugin
     /// 注意：此时种子可能还没从服务端收到，
     /// FixAllStaticRandomFields 会判断 IsInitialized，未就绪则延迟。
     /// </summary>
+    /// <summary>
+    /// 不卸载：基类的 Unload 会触发 Pathfinder 的卸载事件，删掉本程序集注册的命令、动作和事件处理器，
+    /// 而 HNC 的退回大厅 / 回档流程会退出游戏却不重新加载插件。见 PluginKeepAlive。
+    /// </summary>
+    public override bool Unload() => true;
+
+    private static bool _postLoaded;
+
     public override void PostLoad()
     {
+        // Pathfinder 每次进入扩展都会对所有插件再调用一次 PostLoad。命令、动作、补丁只做一次；
+        // 只有外部门控要重跑：别的扩展插件会被重新加载成新的程序集，新类型需要补门控（已补过的会跳过）
+        if (_postLoaded)
+        {
+            if (_harmony != null) ScopeGatePatches.PatchExternalGates(_harmony);
+            return;
+        }
+        _postLoaded = true;
+
         // 注册命令
         SendMailCommand.Register();
         PlayerMail.Setup();

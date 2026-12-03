@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第二章 · 双人合约。group="heist"：组队提交后，每人分到 1 号或 2 号位置。
+     两个 flag 都由公开剧情加（谁拿到管理员都算），所以两边同时完成。 -->
+<mission id="grayline_heist" activeCheck="true" group="heist">
+  <goals>
+    <goal type="hasflag" target="heist_keys" />
+    <goal type="hasflag" target="heist_dock" />
+  </goals>
+  <missionStart val="0">loadConditionalActions:Actions/Ch2/HeistStart.xml</missionStart>
+  <missionEnd val="0">loadConditionalActions:Actions/Ch2/HeistEnd.xml</missionEnd>
+  <nextMission>NONE</nextMission>
+  <posting title="[双人] 码头夜班" reqs="ch1_done" requiredRank="1">需要两个人。
+1 号：拿下钥匙柜，找到闸门口令。
+2 号：拿下码头闸门（有防火墙）。
+接取前请组队。</posting>
+  <email>
+    <sender>Ledger</sender>
+    <subject>码头夜班</subject>
+    <body>队伍：
+1 号 #HEIST1NAME#（#HEIST1_IP#）
+2 号 #HEIST2NAME#（#HEIST2_IP#）
+
+1 号去钥匙柜，2 号去码头闸门。闸门有防火墙，口令在钥匙柜里。
+两边都拿到管理员权限就算完成。
+
+—— Ledger</body>
+    <attachments>
+      <note title="码头夜班">1 号：钥匙柜（tmKeys），拿管理员，读 dock_gate.txt。
+2 号：码头闸门（tmDock），防火墙口令向 1 号要，拿管理员。
+各自的目标只出现在各自的地图上。</note>
+    </attachments>
+  </email>
+</mission>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 第四章 · Nightjar 的中继。两人用各自的工具都能单独打开（2 个端口）。 -->
+<Computer id="njBase" name="Nightjar 中继" security="3" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>21, 22, 25, 80</ports>
+  <portsForCrack val="2" />
+  <trace time="-1" />
+
+  <file path="sys" name="nightjar_link.dll">#BINARY#</file>
+  <file path="home" name="todo.txt">- 清掉潮汐那边的脚印
+- 把两只小老鼠的机器借来用用
+- 0917 尾款：等 Kestrel 确认</file>
+</Computer>

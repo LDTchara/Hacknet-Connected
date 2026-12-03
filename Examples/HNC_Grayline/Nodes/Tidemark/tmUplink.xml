@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 终章 · p1 的 Sequencer 目标（21/22/1433，p1 一个人能打开） -->
+<Computer id="tmUplink" name="潮汐物流 · 卫星上行" security="3" allowsDefaultBootModule="false" icon="chip" type="empty">
+  <ports>21, 22, 1433</ports>
+  <portsForCrack val="3" />
+  <trace time="-1" />
+  <file path="home" name="uplink.txt">上行链路：在线
+下一次同步：0917 批次的全部记录</file>
+</Computer>
