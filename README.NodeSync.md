@@ -39,20 +39,23 @@
 - **客户端本机的重置**（把代理充满、关端口、清防火墙进度）一律自动恢复，只有服务端的重置算数。这样主机当玩家时，主机离开节点不会清掉其他人的进度。
 - **怎么识别共享节点**：开局后扫描扩展 `Nodes` 目录下所有节点文件，所以对旧存档同样生效。用动作动态添加的节点不在扫描范围内。
 
+- **PortHack 管理员权限**：默认在共享节点同步。一人完成 PortHack 后，其他玩家连接同一节点即可使用共享权限。最后一人离开时清除共享授权。Terminal 输入 `porthackadmin off` 关闭并清除当前共享授权，`porthackadmin on` 恢复同步，`porthackadmin` 查看状态。开关在本次 Terminal 进程内有效。通过账号登录或 `fh` 单独拿到的管理员权限属于本机。
+
 ## `share` 命令
 
-```
-share <IP|节点id> [玩家名|P编号|all] [ports|proxy|firewall|all]
+```text
+share list
+share <IP|节点ID|`> <玩家名|编号|all> <node|ports|proxy|firewall|all> [端口号]
 ```
 
-- 把**你在这个节点上已经破解**的东西分享给别人：开着的端口、已打掉的代理、已破解的防火墙。
-- **默认**：分享给所有在线玩家（**包括服务端主机**），三项全部分享。
-- **服务端主机**：在名单里是 **0 号 / `Server`**（和 `sendmail list` 一样）。客户端可以 `share <节点> Server` 只分享给主机；主机在服务端游戏里同样可以用 `share` 分享给客户端。
-- **对方收到后**：在他本机生效，节点也会自动出现在他的地图上。
-- **范围**：只分享破解进度，不分享管理员权限和账户密码。共享节点上本来就共享的项不会再分享。
-- **例子**：
-  - `share 10.0.0.5`：把这台电脑上能分享的都分享给所有人。
-  - `share bankMain Bob ports`：只把端口分享给 Bob。
+节点、接收人和类型都必填。反引号表示当前连接的节点；没有连接时会显示报错和用法。`share list` 列出在线玩家与编号，`0` 代表主机。
+
+- ``share ` 0 ports 22``：向主机分享当前节点的 22 号已开端口。数字用游戏界面显示的端口号。
+- ``share ` 0 ports``：向主机分享当前节点全部可分享的已开端口。
+- `share bankMain all node`：只告诉大家这个节点的位置，即使还没有破解进度也能分享。
+- `share bankMain Bob all`：把节点和可分享的端口、代理、防火墙进度都发给 Bob。
+
+手动分享会让收件人在地图上发现节点。共享节点已自动同步的破解项继续走原来的同步通道，手动分享不传递管理员权限或密码。
 
 ## 原理
 
@@ -67,6 +70,7 @@ share <IP|节点id> [玩家名|P编号|all] [ports|proxy|firewall|all]
 | 位置 | 内容 |
 |---|---|
 | `Shared/NodeSync/NodeProtocol.cs` | 协议（终端和两个插件共用） |
+| `Shared/NodeSync/SharedPortHack.cs` | 监听 PortHack 完成，为当前连接赋予临时管理员权限 |
 | `Shared/NodeSync/SharedNodes.cs` | `<HNCShared/>` 扫描、节点状态编码 / 解码 / 应用、分享的组装与应用（`NodeShare`） |
 | `ServerPlugin/NodeSync/ServerNodeSync.cs` | 权威：应用上报、广播状态；记录谁连着哪台共享节点，有人连着就拦下管理员重置（`SharedNodeAdminPatch`）；主机的 `share` 命令和接收分享 |
 | `ClientPlugin/NodeSync/ClientNodeSync.cs` | 上报、应用、恢复本机重置；`share` 命令 |
@@ -75,7 +79,6 @@ share <IP|节点id> [玩家名|P编号|all] [ports|proxy|firewall|all]
 ## 已知限制
 
 - **只认节点文件**：只扫描扩展 `Nodes` 目录下的节点文件，动态添加的节点不能共享。
-- **管理员权限**：没有同步，也没有分享，每人仍然要自己拿。
 
 ## 相关文档
 

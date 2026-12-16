@@ -25,6 +25,7 @@ internal static class ServerMail
     public const int MaxBodyChars = 2000;
 
     private static readonly Dictionary<int, string> OnlinePlayers = new();
+    internal static IReadOnlyDictionary<int, string> OnlineRoster => OnlinePlayers;
 
     private sealed class Pending
     {

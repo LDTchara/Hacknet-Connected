@@ -50,6 +50,7 @@ internal static class ClientNodeSync
     public static void Reset()
     {
         FirewallScan.Reset();
+        SharedPortHack.Clear();
         _tracks.Clear();
         _latest.Clear();
         SharedNodeConfig.Invalidate();
@@ -97,10 +98,19 @@ internal static class ClientNodeSync
 
     public static void Update()
     {
-        if (!InGame) return;
+        if (!InGame)
+        {
+            SharedPortHack.Clear();
+            return;
+        }
+
+        var os = OS.currentInstance!;
+        var node = os.connectedComp;
+        SharedPortHack.Apply(os, ClientNetworkManager.IsConnected && node != null &&
+            _latest.TryGetValue(node.idName, out var state) && state.SharedAdmin);
+
         var cfg = SharedNodeConfig.Get();
         if (cfg.Count == 0) return;
-        var os = OS.currentInstance!;
 
         // 连接状态：服务端据此判断"共享节点上还有没有人"，有人连着就不让管理员重置
         string? conn = os.connectedComp != null && cfg.ContainsKey(os.connectedComp.idName) ? os.connectedComp.idName : null;
@@ -232,40 +242,16 @@ internal static class ClientNodeSync
     {
         FirewallScan.Online = () => InGame && ClientNetworkManager.IsConnected;
         FirewallScan.Send = (id, kind, ticket) => Report(id, kind, ticket.ToString(CultureInfo.InvariantCulture));
+        SharedPortHack.Report = id =>
+        {
+            if (InGame && ClientNetworkManager.IsConnected) Report(id, "H", "1");
+        };
         CommandManager.RegisterCommand("share", HandleShare);
     }
 
-    /// <summary>share &lt;IP|节点id&gt; [玩家名|P编号|all] [ports|proxy|firewall|all]（服务端主机 = 0 号 / Server）</summary>
-    private static void HandleShare(OS os, string[] args)
-    {
-        if (args.Length < 2)
-        {
-            os.write(NodeShare.Usage);
-            os.write("  把你在这个节点上已经破解的端口 / 代理 / 防火墙分享给别人（默认：所有人、全部）。服务端主机是 P0 / Server。");
-            return;
-        }
-        if (!ClientNetworkManager.IsConnected)
-        {
-            os.write("[分享] 没有连接服务器。");
-            return;
-        }
-
-        var c = NodeShare.FindDiscovered(os, args[1]);
-        if (c == null)
-        {
-            os.write($"[分享] 找不到你已发现的节点 {args[1]}。");
-            return;
-        }
-
-        string target = args.Length > 2 ? args[2] : "all";
-        string? payload = NodeShare.BuildPayload(c, args.Length > 3 ? args[3] : "all", out string reason);
-        if (payload == null)
-        {
-            os.write(reason);
-            return;
-        }
-        ClientNetworkManager.Send($"{NodeProtocol.Share}{NodeProtocol.ToB64(target)}:{payload}");
-    }
+    private static void HandleShare(OS os, string[] args) =>
+        NodeShare.Command(os, args, ClientNetworkManager.IsConnected, PlayerMail.OnlinePlayers,
+            ClientNetworkManager.PlayerId, ClientNetworkManager.Send);
 
     /// <summary>NODE_SHARED（去掉前缀）——在本机应用</summary>
     private static void ReceiveShare(string payload)

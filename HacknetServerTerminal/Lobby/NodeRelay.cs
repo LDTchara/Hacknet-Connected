@@ -17,6 +17,16 @@ internal static class NodeRelay
 {
     private const int HostId = 0;
     public static bool WaitForFirewallScans { get; private set; } = true;
+    public static bool SyncPortHackAdmin { get; private set; } = true;
+
+    public static void SetPortHackAdminSync(bool enabled)
+    {
+        SyncPortHackAdmin = enabled;
+        SendPortHackAdminSyncToHost();
+    }
+
+    public static void SendPortHackAdminSyncToHost() =>
+        _ = Program.SendToModFireForget(NodeProtocol.AdminSync + (SyncPortHackAdmin ? "1" : "0"));
 
     public static void SetFirewallWait(bool enabled)
     {
@@ -94,7 +104,11 @@ internal static class NodeRelay
     private static void HandleShare(int senderId, string senderName, Action<string> reply, string payload)
     {
         var p = payload.Split(new[] { ':' }, 2);
-        if (p.Length < 2) return;
+        if (p.Length < 2)
+        {
+            reply("[分享] 分享请求不完整。\n" + NodeProtocol.ShareUsage + "\n" + NodeProtocol.ShareListUsage);
+            return;
+        }
         string target = NodeProtocol.FromB64(p[0]).Trim();
         string forward = $"{NodeProtocol.Shared}{senderId}:{NodeProtocol.ToB64(senderName)}:{p[1]}";
         bool all = target.Equals("all", StringComparison.OrdinalIgnoreCase) || target == "*";
@@ -120,9 +134,8 @@ internal static class NodeRelay
 
         if (names.Count == 0)
         {
-            reply(all
-                ? "[分享] 现在没有其他在线玩家。"
-                : $"[分享] 找不到在线玩家 {target}（sendmail list 可以查看在线玩家）。");
+            string error = all ? "[分享] 现在没有其他在线玩家。" : $"[分享] 找不到在线接收人 {target}。";
+            reply(error + "\n" + NodeProtocol.ShareUsage + "\n" + NodeProtocol.ShareListUsage);
             return;
         }
 

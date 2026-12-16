@@ -27,6 +27,14 @@ internal static class ServerNodeSync
     private const double IntervalSeconds = 0.2;
     private static readonly Dictionary<(string Node, int Player), int> _scans = new();
     private static bool _waitForFirewallScans = true;
+    private static bool _syncPortHackAdmin = true;
+    private static readonly HashSet<string> _sharedAdmin = new(StringComparer.Ordinal);
+    private static string? _hostConnection;
+
+    private static void GrantSharedAdmin(string id)
+    {
+        if (_syncPortHackAdmin) _sharedAdmin.Add(id);
+    }
 
     private static bool ReserveScan(string id, int pid, int ticket)
     {
@@ -75,6 +83,16 @@ internal static class ServerNodeSync
             {
                 if (o != null && HncPause.GameRunning()) o.write(l);
                 else Console.WriteLine("[NodeSync] " + l);
+            }
+            return true;
+        }
+        if (msg.StartsWith(NodeProtocol.AdminSync, StringComparison.Ordinal))
+        {
+            _syncPortHackAdmin = msg.Substring(NodeProtocol.AdminSync.Length) != "0";
+            if (!_syncPortHackAdmin)
+            {
+                _sharedAdmin.Clear();
+                SharedPortHack.Clear();
             }
             return true;
         }
@@ -129,6 +147,12 @@ internal static class ServerNodeSync
                 }
                 break;
 
+            case "H":
+                if (p[2] == "1" && p.Length == 4 && int.TryParse(p[3], out int hacker) &&
+                    _clientConn.TryGetValue(hacker, out var connection) && connection == id)
+                    GrantSharedAdmin(id);
+                break;
+
             case "P":
                 if (flags.Ports && c.GetPortStateDict().TryGetValue(NodeProtocol.FromB64(p[2]), out var port))
                     port.Cracked = true;
@@ -172,21 +196,32 @@ internal static class ServerNodeSync
     /// <summary>每帧：节流检查共享节点状态，有变化就广播</summary>
     public static void Update()
     {
-        if (!HncPause.GameRunning() || !ServerManager.IsConnected) return;
+        if (!HncPause.GameRunning() || !ServerManager.IsConnected)
+        {
+            SharedPortHack.Clear();
+            return;
+        }
+        var os = OS.currentInstance!;
+        var cfg = SharedNodeConfig.Get();
+        string? hostConnection = os.connectedComp is Computer node && cfg.ContainsKey(node.idName)
+            ? node.idName : null;
+        SharedPortHack.Apply(os, hostConnection != null && _sharedAdmin.Contains(hostConnection));
+        if (_hostConnection != hostConnection)
+        {
+            string? previous = _hostConnection;
+            _hostConnection = hostConnection;
+            if (previous != null) ResetIfEmpty(previous);
+        }
         FirewallScan.Update();
         var now = DateTime.UtcNow;
         if (now < _next) return;
         _next = now.AddSeconds(IntervalSeconds);
 
-        var cfg = SharedNodeConfig.Get();
-        if (cfg.Count == 0) return;
-        var os = OS.currentInstance!;
-
         foreach (var kv in cfg)
         {
             var c = NodeState.Find(os, kv.Key);
             if (c == null) continue;
-            string state = NodeState.Encode(kv.Key, c);
+            string state = NodeState.Encode(kv.Key, c, _sharedAdmin.Contains(kv.Key));
             if (_lastSent.TryGetValue(kv.Key, out var last) && last == state) continue;
             _lastSent[kv.Key] = state;
             ServerManager.SendToConsole(state);
@@ -232,6 +267,7 @@ internal static class ServerNodeSync
         var c = NodeState.Find(os, id);
         if (c == null || AnyoneConnected(c)) return;
 
+        _sharedAdmin.Remove(id);
         var admin = AdminField?.GetValue(c);
         var method = admin?.GetType().GetMethod("disconnectionDetected", BindingFlags.Public | BindingFlags.Instance);
         if (method == null) return;
@@ -258,40 +294,16 @@ internal static class ServerNodeSync
     {
         FirewallScan.Online = () => HncPause.GameRunning() && ServerManager.IsConnected;
         FirewallScan.Send = HandleHostScan;
+        SharedPortHack.Report = id =>
+        {
+            if (HncPause.GameRunning() && ServerManager.IsConnected) GrantSharedAdmin(id);
+        };
         CommandManager.RegisterCommand("share", HandleShare);
     }
 
-    /// <summary>share &lt;IP|节点id&gt; [玩家名|P编号|all] [ports|proxy|firewall|all]——主机把自己的破解进度分享给客户端</summary>
-    private static void HandleShare(OS os, string[] args)
-    {
-        if (args.Length < 2)
-        {
-            os.write(NodeShare.Usage);
-            os.write("  把你在这个节点上已经破解的端口 / 代理 / 防火墙分享给客户端玩家（默认：所有人、全部）。");
-            return;
-        }
-        if (!ServerManager.IsConnected)
-        {
-            os.write("[分享] 没有连接终端。");
-            return;
-        }
-
-        var c = NodeShare.FindDiscovered(os, args[1]);
-        if (c == null)
-        {
-            os.write($"[分享] 找不到你已发现的节点 {args[1]}。");
-            return;
-        }
-
-        string target = args.Length > 2 ? args[2] : "all";
-        string? payload = NodeShare.BuildPayload(c, args.Length > 3 ? args[3] : "all", out string reason);
-        if (payload == null)
-        {
-            os.write(reason);
-            return;
-        }
-        ServerManager.SendToConsole($"{NodeProtocol.Share}{NodeProtocol.ToB64(target)}:{payload}");
-    }
+    private static void HandleShare(OS os, string[] args) =>
+        NodeShare.Command(os, args, ServerManager.IsConnected, ServerMail.OnlineRoster,
+            0, ServerManager.SendToConsole);
 
     /// <summary>开局 / 退出扩展页时清空</summary>
     public static void Reset()
@@ -300,6 +312,9 @@ internal static class ServerNodeSync
         _next = DateTime.MinValue;
         SharedNodeConfig.Invalidate();
         _clientConn.Clear();
+        _hostConnection = null;
+        _sharedAdmin.Clear();
+        SharedPortHack.Clear();
         _scans.Clear();
         FirewallScan.Reset();
     }

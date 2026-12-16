@@ -23,6 +23,20 @@ HNC 是 Hacknet 的局域网联机 Mod，基于 BepInEx / Pathfinder。主机和
 | 和其他玩家通信 | [IRC / DHS 输入框、sendto 和提及](README.IrcChat.md)，[邮件与 sendmail](README.PlayerMail.md) |
 | 接入 C# Mod | [HNC.Sync 状态同步](GUIDE.SyncForModAuthors.md) 与 [HncScope 执行范围](README.ScopeApi.md) |
 
+## 分享节点与权限
+
+在游戏里输入 `share list` 查在线名单。分享时填写节点、接收人和类型。ASCII 反引号表示当前连接的节点，`0` 代表主机。
+
+```text
+share ` 0 ports 22
+share ` 0 ports
+share ` 0 node
+```
+
+第一条只附带 22 号已开端口，第二条附带所有已开的可分享端口，第三条只分享节点位置。参数有误时会显示用法。[完整语法](README.NodeSync.md#share-命令)
+
+共享节点上一人完成 PortHack 后，其他玩家连接该节点也能使用管理员权限。Terminal 中的 `porthackadmin off` 关闭共享授权，`porthackadmin on` 恢复后续授权。
+
 ## 从源码构建
 
 在 Windows 的仓库根目录运行：

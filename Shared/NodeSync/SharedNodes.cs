@@ -118,8 +118,8 @@ internal static class NodeState
         new HashSet<string>(data.Split(';').Select(NodeProtocol.FromB64).Where(protocol => protocol.Length > 0),
             StringComparer.Ordinal);
 
-    /// <summary>NODE_STATE:{b64 id}:{已开端口的 b64 协议列表}:{分析次数}:{已破解}:{代理剩余}:{代理开启}</summary>
-    public static string Encode(string id, Computer c)
+    /// <summary>NODE_STATE:{b64 id}:{已开端口的 b64 协议列表}:{分析次数}:{已破解}:{代理剩余}:{代理开启}:{共享管理员}</summary>
+    public static string Encode(string id, Computer c, bool sharedAdmin)
     {
         var fw = c.firewall;
         return NodeProtocol.State + string.Join(":",
@@ -128,7 +128,8 @@ internal static class NodeState
             fw != null ? GetPasses(fw).ToString(CultureInfo.InvariantCulture) : "-1",
             fw?.solved == true ? "1" : "0",
             c.proxyOverloadTicks.ToString("R", CultureInfo.InvariantCulture),
-            c.proxyActive ? "1" : "0");
+            c.proxyActive ? "1" : "0",
+            sharedAdmin ? "1" : "0");
     }
 
     public sealed class Decoded
@@ -139,6 +140,7 @@ internal static class NodeState
         public bool Solved;
         public float Ticks;
         public bool ProxyActive;
+        public bool SharedAdmin;
     }
 
     public static Decoded? Decode(string msg)
@@ -151,6 +153,7 @@ internal static class NodeState
         d.Solved = p[3] == "1";
         float.TryParse(p[4], NumberStyles.Float, CultureInfo.InvariantCulture, out d.Ticks);
         d.ProxyActive = p[5] == "1";
+        d.SharedAdmin = p.Length > 6 && p[6] == "1";
         return d;
     }
 
@@ -175,16 +178,82 @@ internal static class NodeState
 
 /// <summary>
 /// 分享破解进度（share 命令）的两端共用逻辑：组装"我在这个节点上已破解了什么"，以及把收到的分享应用到本机。
-/// 共享节点上本来就共享的项不参与分享。服务端主机和客户端都用这一份。
+/// 节点总会分享。共享节点上已自动同步的项不会作为额外进展分享。
 ///
 /// 载荷：{b64 节点id}:{b64 IP}:{打开的 b64 端口协议;分隔}:{代理已打掉 0/1}:{防火墙已破 0/1}
 /// </summary>
 internal static class NodeShare
 {
-    public const string Usage = "用法: share <IP|节点id> [玩家名|P编号|all] [ports|proxy|firewall|all]";
+    public static void Command(OS os, string[] args, bool connected, IReadOnlyDictionary<int, string> players,
+        int localId, Action<string> send)
+    {
+        bool list = args.Length == 2 && args[1].Equals("list", StringComparison.OrdinalIgnoreCase);
+        if (!list && args.Length is not (4 or 5))
+        {
+            WriteError(os, "请填写节点、接收人和分享类型。");
+            return;
+        }
 
-    /// <summary>按 IP 或节点 id 找本机已发现的节点</summary>
-    public static Computer? FindDiscovered(OS os, string token)
+        if (!connected)
+        {
+            WriteError(os, "未连接到联机服务器。");
+            return;
+        }
+
+        if (list)
+        {
+            os.write("[分享] 在线玩家");
+            if (localId == 0) os.write("  [0] Server（你）");
+            foreach (var player in players.OrderBy(player => player.Key))
+                os.write($"  [{player.Key}] {player.Value}{(player.Key == localId ? "（你）" : "")}");
+            return;
+        }
+
+        string kind = args[3].ToLowerInvariant();
+        if (kind is not ("node" or "all" or "ports" or "port" or "proxy" or "firewall" or "fw"))
+        {
+            WriteError(os, $"未知的分享类型：{args[3]}。");
+            return;
+        }
+
+        int? portNumber = null;
+        if (args.Length == 5)
+        {
+            if (kind is not ("ports" or "port") ||
+                !int.TryParse(args[4], NumberStyles.None, CultureInfo.InvariantCulture, out int port))
+            {
+                WriteError(os, "只有 ports 可以再指定一个数字端口号。");
+                return;
+            }
+            portNumber = port;
+        }
+
+        bool current = args[1] == "`";
+        var node = current ? os.connectedComp : FindDiscovered(os, args[1]);
+        if (node == null)
+        {
+            WriteError(os, current ? "当前没有连接到节点。" : $"找不到已发现的节点 {args[1]}。");
+            return;
+        }
+
+        var payload = BuildPayload(node, kind, portNumber);
+        if (payload == null)
+        {
+            WriteError(os, $"当前节点没有已打开的 {portNumber} 号端口。");
+            return;
+        }
+
+        send($"{NodeProtocol.Share}{NodeProtocol.ToB64(args[2])}:{payload}");
+    }
+
+    private static void WriteError(OS os, string message)
+    {
+        os.write("[分享] " + message);
+        os.write(NodeProtocol.ShareUsage);
+        os.write(NodeProtocol.ShareListUsage);
+    }
+
+    private static Computer? FindDiscovered(OS os, string token)
     {
         var c = NodeState.Find(os, token, token);
         if (c == null) return null;
@@ -192,28 +261,26 @@ internal static class NodeShare
         return os.netMap.visibleNodes.Contains(idx) ? c : null;
     }
 
-    /// <summary>组装分享载荷；没有可分享的返回 null，reason 说明原因</summary>
-    public static string? BuildPayload(Computer c, string what, out string reason)
+    /// <summary>组装节点和已选进度。显式指定的端口未开启时返回 null。</summary>
+    private static string? BuildPayload(Computer c, string what, int? portNumber)
     {
-        what = (what ?? "all").ToLowerInvariant();
         bool wantPorts = what is "all" or "ports" or "port";
         bool wantProxy = what is "all" or "proxy";
         bool wantFw = what is "all" or "firewall" or "fw";
 
         SharedNodeConfig.Get().TryGetValue(c.idName, out var shared);
 
-        var ports = wantPorts && shared?.Ports != true ? NodeState.OpenPorts(c) : new HashSet<string>();
+        var ports = new HashSet<string>(StringComparer.Ordinal);
+        if (wantPorts && (shared?.Ports != true || portNumber.HasValue))
+        {
+            ports.UnionWith(c.GetPortStateDict().Where(p => p.Value.Cracked &&
+                (!portNumber.HasValue || p.Value.PortNumber == portNumber.Value)).Select(p => p.Key));
+            if (portNumber.HasValue && ports.Count == 0) return null;
+            if (shared?.Ports == true) ports.Clear();
+        }
         bool proxyDown = wantProxy && shared?.Proxy != true && c.hasProxy && !c.proxyActive;
         bool fwSolved = wantFw && shared?.Firewall != true && c.firewall?.solved == true;
 
-        if (ports.Count == 0 && !proxyDown && !fwSolved)
-        {
-            reason = shared != null && shared.Any
-                ? "[分享] 这是共享节点，相应的破解进度本来就是所有人共享的；你在其它项上也还没有可分享的进展。"
-                : "[分享] 你在这个节点上还没有可分享的进展（没开端口、代理没打掉、防火墙没破）。";
-            return null;
-        }
-        reason = "";
         return string.Join(":",
             NodeProtocol.ToB64(c.idName), NodeProtocol.ToB64(c.ip),
             NodeState.EncodePorts(ports), proxyDown ? "1" : "0", fwSolved ? "1" : "0");
@@ -221,7 +288,7 @@ internal static class NodeShare
 
     /// <summary>
     /// 应用收到的分享（NODE_SHARED 去掉前缀后的部分：{发送者id}:{b64 名}:{载荷}），
-    /// 让节点出现在地图上，并在游戏终端里提示。返回是否应用了任何东西。
+    /// 让节点出现在地图上，并在游戏终端提示收到的节点或破解进度。
     /// </summary>
     public static bool Receive(OS os, string sharedPayload)
     {
@@ -257,10 +324,10 @@ internal static class NodeShare
             c.firewall.solved = true;
             got.Add("防火墙");
         }
-        if (got.Count == 0) return false;
-
         os.netMap.discoverNode(c);
-        os.write($"[分享] {from} 分享了 {c.name} ({c.ip}) 的破解进度：{string.Join("、", got)}");
+        os.write(got.Count == 0
+            ? $"[分享] {from} 分享了节点 {c.name} ({c.ip})。"
+            : $"[分享] {from} 分享了 {c.name} ({c.ip}) 的破解进度：{string.Join("、", got)}");
         return true;
     }
 }
@@ -275,6 +342,7 @@ internal static class SharedNodeFastHackPatch
         if (!OS.DEBUG_COMMANDS || c == null || !SharedNodeConfig.Get().TryGetValue(c.idName, out var flags))
             return;
 
+        SharedPortHack.KeepLocalAdmin(c);
         if (flags.Ports)
             foreach (var port in c.GetPortStateDict().Values)
                 port.Cracked = true;

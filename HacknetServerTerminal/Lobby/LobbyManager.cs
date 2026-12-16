@@ -108,6 +108,7 @@ internal static class LobbyManager
             SequencerRelay.Reset();
 
             NodeRelay.SendFirewallWaitToHost();
+            NodeRelay.SendPortHackAdminSyncToHost();
             SendToMod($"{LobbyProtocol.Open}{_state.Capacity}:{LobbyProtocol.ToB64(profile.ServerName)}");
             SendToMod(_state.Encode());
             // 已经连上、停在"大厅未开放"界面的客户端收到后会自动重新加入
@@ -637,6 +638,7 @@ internal static class LobbyManager
             PauseManager.SetHold(PauseManager.HostHold, null);
             lock (_lock) SendToMod(_state.Encode());
             PauseManager.SendStateToMod();
+            NodeRelay.SendPortHackAdminSyncToHost();
             TeamManager.OnHostReady();
             FlagRelay.SendAllToHost();
             FactionRelay.SendAllToHost();

@@ -98,6 +98,18 @@ internal static class CommandHandler
                     PauseManager.ForceResume();
                     PauseManager.PrintStatus();
                     return;
+                case "porthackadmin":
+                    if (parts.Length == 2 && parts[1].Equals("on", StringComparison.OrdinalIgnoreCase))
+                        NodeRelay.SetPortHackAdminSync(true);
+                    else if (parts.Length == 2 && parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
+                        NodeRelay.SetPortHackAdminSync(false);
+                    else if (parts.Length != 1)
+                    {
+                        Console.WriteLine("用法: porthackadmin [on|off]");
+                        return;
+                    }
+                    Console.WriteLine($"[PortHack] 共享管理员权限: {(NodeRelay.SyncPortHackAdmin ? "on" : "off")}");
+                    return;
                 case "firewallwait":
                     if (parts.Length == 2 && parts[1].Equals("on", StringComparison.OrdinalIgnoreCase))
                         NodeRelay.SetFirewallWait(true);
@@ -178,6 +190,7 @@ internal static class CommandHandler
                     Console.WriteLine("  resume        - 强制继续：解除所有暂停，不再等掉线的人（服务端游戏里也可按 F9）");
                     Console.WriteLine("  team          - 查看组队任务的所有队伍");
                     Console.WriteLine("  firewallwait [on|off] - 查看或切换共享防火墙分析的跨玩家等待");
+                    Console.WriteLine("  porthackadmin [on|off] - 查看或切换共享节点上的 PortHack 管理员权限同步");
                     Console.WriteLine("  creataccount  - 创建账户存档（存档不存在时）");
                     Console.WriteLine("  retryevents   - 重试因管道背压未送达模组的事件");
                     Console.WriteLine("  players       - 管理已知玩家列表 (list/add/remove/edit)");

@@ -47,7 +47,7 @@ Output\Client\BepInEx\plugins\  → 客户端游戏的 BepInEx\plugins\   （See
 4. 第一次需要先建一个服务器配置：`create <名字>` → `set port <端口，如 9050>` → `set hostaccountname <主机账户>` → `set hostaccountpassword <密码>` → `save`。
 5. `login <名字>` → `start`：游戏里弹出**准备大厅**，等客户端加入。已登录时可以用 `set port <端口>`、`set playerscount <人数>` 修改配置（下次 `start` 生效）。
 6. 所有人都点 **Ready** 后开局：满员直接开局；人数不足时主机会被问是否强制开始。
-7. 游戏中：**F8** 全员暂停，**F9** 强制继续。终端也可以用 `pause`、`resume`、`lobby`、`status`、`help`。输入 `firewallwait off` 可让同一共享防火墙上的不同玩家并行分析，`firewallwait on` 恢复等待。
+7. 游戏中：**F8** 全员暂停，**F9** 强制继续。终端也可以用 `pause`、`resume`、`lobby`、`status`、`help`。输入 `firewallwait off` 可让同一共享防火墙上的不同玩家并行分析，`firewallwait on` 恢复等待。`porthackadmin off` 关闭共享节点的管理员授权同步，`porthackadmin on` 重新启用。
 
 > **端口**：终端在 `start` 时按服务器配置的 `Port` 开始监听 **UDP**（`start` 之前不监听），客户端添加服务器时填同一个端口。
 > 局域网内联机时，服务端的防火墙要允许这个 UDP 端口入站。公网 / 异地联机不在支持范围内（见上方"使用范围"）。

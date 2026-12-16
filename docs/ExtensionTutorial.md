@@ -50,7 +50,7 @@
 <HNCShared ports="true" proxy="false" firewall="true" />
 ```
 
-在同一节点上让两人分别打开不同端口，确认双方都能看到打开后的状态。共享防火墙默认按节点等待上一轮 `analyze` 输出完成。主机可以在 Terminal 用 `firewallwait off` 放开跨玩家等待。要给另一个玩家分享普通节点上自己的进展，游戏中可用 `share <节点ID> <玩家名> all`。通过这些方式同步的是破解进度，角色仍各自取得管理员权限。详见[节点同步](../README.NodeSync.md)。
+在同一节点上让两人分别打开不同端口，确认双方都能看到打开后的状态。共享防火墙默认按节点等待上一轮 `analyze` 输出完成。主机可以在 Terminal 用 `firewallwait off` 放开跨玩家等待。要分享已发现的普通节点及可用进展，游戏中可用 `share <节点ID> <玩家名> all`。把最后一个参数改为 `node` 可只分享节点。共享节点的 PortHack 管理员权限默认自动同步，Terminal 可用 `porthackadmin off` 关闭。详见[节点同步](../README.NodeSync.md)。
 
 ## 5. 配一个可以复测的第二阶段起点
 
