@@ -4,7 +4,7 @@
 
 ## 需要准备
 - Hacknet，装好 Pathfinder（BepInEx）。
-- **所有人都装同一个扩展、同一个 HNC 版本和同一种构建模式。** [下载发布包](https://github.com/LTDchara/Hacknet-Connected/releases)。
+- **所有人都装同一个扩展、同一个 HNC 版本和同一种构建模式。** [下载发布包](https://github.com/LDTchara/Hacknet-Connected/releases)。
 - 终端需要 **.NET 8 运行时**。
 - 用 `build.bat` 编译（Windows，需要 .NET SDK）：
 
