@@ -2,7 +2,7 @@
 
 HNC 是 Hacknet 的局域网联机 Mod，基于 BepInEx / Pathfinder。主机和客户端运行同一个扩展，由主机游戏维护共享世界，Terminal 负责大厅、消息转发和联机存档。
 
-[下载发布包](https://github.com/LTDchara/Hacknet-Connected/releases) · [玩家与服主](docs/Players.md) · [扩展作者教程](docs/ExtensionTutorial.md) · [Mod 开发教程](docs/ModTutorial.md) · [文档索引](docs/README.md)
+[下载发布包](https://github.com/LDTchara/Hacknet-Connected/releases) · [玩家与服主](docs/Players.md) · [扩展作者教程](docs/ExtensionTutorial.md) · [Mod 开发教程](docs/ModTutorial.md) · [文档索引](docs/README.md)
 
 ## 开始联机
 
