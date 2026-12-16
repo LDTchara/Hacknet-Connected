@@ -98,6 +98,18 @@ internal static class CommandHandler
                     PauseManager.ForceResume();
                     PauseManager.PrintStatus();
                     return;
+                case "firewallwait":
+                    if (parts.Length == 2 && parts[1].Equals("on", StringComparison.OrdinalIgnoreCase))
+                        NodeRelay.SetFirewallWait(true);
+                    else if (parts.Length == 2 && parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
+                        NodeRelay.SetFirewallWait(false);
+                    else if (parts.Length != 1)
+                    {
+                        Console.WriteLine("用法: firewallwait [on|off]");
+                        return;
+                    }
+                    Console.WriteLine($"[防火墙] 共享分析等待: {(NodeRelay.WaitForFirewallScans ? "on" : "off")}");
+                    return;
                 case "seq":
                     if (parts.Length >= 2 && parts[1].Equals("restore", StringComparison.OrdinalIgnoreCase)) SequencerRelay.Restore();
                     else SequencerRelay.PrintStatus();
@@ -165,6 +177,7 @@ internal static class CommandHandler
                     Console.WriteLine("  pause         - 全员暂停（服务端游戏里也可按 F8）");
                     Console.WriteLine("  resume        - 强制继续：解除所有暂停，不再等掉线的人（服务端游戏里也可按 F9）");
                     Console.WriteLine("  team          - 查看组队任务的所有队伍");
+                    Console.WriteLine("  firewallwait [on|off] - 查看或切换共享防火墙分析的跨玩家等待");
                     Console.WriteLine("  creataccount  - 创建账户存档（存档不存在时）");
                     Console.WriteLine("  retryevents   - 重试因管道背压未送达模组的事件");
                     Console.WriteLine("  players       - 管理已知玩家列表 (list/add/remove/edit)");

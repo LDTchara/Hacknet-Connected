@@ -126,6 +126,35 @@ internal static class TeamBoards
     }
 
     [HarmonyPatch]
+    private static class DhsDetailsText
+    {
+        private static bool Prepare() =>
+            DhsType != null && AccessTools.Method(DhsType, "DrawMissionDetailsPanel") != null;
+
+        private static MethodBase TargetMethod() => AccessTools.Method(DhsType, "DrawMissionDetailsPanel");
+
+        private static void Prefix(object __2, out (ActiveMission? Mission, MailServer.EMailData Email) __state)
+        {
+            var mission = MissionOfClaimable(__2);
+            __state = default;
+            if (mission == null) return;
+
+            var email = mission.email;
+            __state = (mission, email);
+            if (email.subject?.Contains("#") == true) email.subject = ComputerLoader.filter(email.subject);
+            if (email.body?.Contains("#") == true) email.body = ComputerLoader.filter(email.body);
+            if (email.attachments?.Any(a => a?.Contains("#") == true) == true)
+                email.attachments = email.attachments.Select(a => a?.Contains("#") == true ? ComputerLoader.filter(a) : a).ToList();
+            mission.email = email;
+        }
+
+        private static void Finalizer((ActiveMission? Mission, MailServer.EMailData Email) __state)
+        {
+            if (__state.Mission != null) __state.Mission.email = __state.Email;
+        }
+    }
+
+    [HarmonyPatch]
     private static class DhsStrip
     {
         private static bool Prepare() => DhsType != null;

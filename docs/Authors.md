@@ -4,6 +4,11 @@
 
 配置多人扩展，或将自定义 Mod 接入 HNC。
 
+- [手把手做一个 HNC 双人扩展](ExtensionTutorial.md)
+- [手把手把 C# Mod 接入 HNC](ModTutorial.md)
+
+## 专题参考
+
 - [示例扩展：灰线](../Examples/HNC_Grayline/README.md) · 双人剧情扩展，各项功能怎么写、怎么测
 - [Scope 与支线身份](../README.ScopeSystem.md) · 配置 players / group 和剧情门控
 - [阶段预设](../README.Phases.md) · 为中途加入的玩家准备起始状态

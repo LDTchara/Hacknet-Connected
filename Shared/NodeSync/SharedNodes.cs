@@ -3,11 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Xml.Linq;
 using Hacknet;
 using Hacknet.Extensions;
 using HarmonyLib;
+using Pathfinder.Port;
 
 namespace HNC.NodeSync;
 
@@ -107,21 +107,24 @@ internal static class NodeState
             ?? (string.IsNullOrEmpty(ip) ? null : nodes.FirstOrDefault(c => c.ip == ip));
     }
 
-    public static string PortsString(Computer c)
-    {
-        var sb = new StringBuilder();
-        if (c.portsOpen != null)
-            foreach (var b in c.portsOpen) sb.Append(b != 0 ? '1' : '0');
-        return sb.ToString();
-    }
+    public static HashSet<string> OpenPorts(Computer c) =>
+        new HashSet<string>(c.GetPortStateDict().Where(port => port.Value.Cracked).Select(port => port.Key),
+            StringComparer.Ordinal);
 
-    /// <summary>NODE_STATE:{b64 id}:{端口}:{分析次数}:{已破解}:{代理剩余}:{代理开启}</summary>
+    public static string EncodePorts(IEnumerable<string> protocols) =>
+        string.Join(";", protocols.OrderBy(protocol => protocol, StringComparer.Ordinal).Select(NodeProtocol.ToB64));
+
+    public static HashSet<string> DecodePorts(string data) =>
+        new HashSet<string>(data.Split(';').Select(NodeProtocol.FromB64).Where(protocol => protocol.Length > 0),
+            StringComparer.Ordinal);
+
+    /// <summary>NODE_STATE:{b64 id}:{已开端口的 b64 协议列表}:{分析次数}:{已破解}:{代理剩余}:{代理开启}</summary>
     public static string Encode(string id, Computer c)
     {
         var fw = c.firewall;
         return NodeProtocol.State + string.Join(":",
             NodeProtocol.ToB64(id),
-            PortsString(c),
+            EncodePorts(OpenPorts(c)),
             fw != null ? GetPasses(fw).ToString(CultureInfo.InvariantCulture) : "-1",
             fw?.solved == true ? "1" : "0",
             c.proxyOverloadTicks.ToString("R", CultureInfo.InvariantCulture),
@@ -131,7 +134,7 @@ internal static class NodeState
     public sealed class Decoded
     {
         public string Id = "";
-        public string Ports = "";
+        public HashSet<string> Ports = new(StringComparer.Ordinal);
         public int Passes = -1;
         public bool Solved;
         public float Ticks;
@@ -143,7 +146,7 @@ internal static class NodeState
         if (!msg.StartsWith(NodeProtocol.State, StringComparison.Ordinal)) return null;
         var p = msg.Substring(NodeProtocol.State.Length).Split(':');
         if (p.Length < 6) return null;
-        var d = new Decoded { Id = NodeProtocol.FromB64(p[0]), Ports = p[1] };
+        var d = new Decoded { Id = NodeProtocol.FromB64(p[0]), Ports = DecodePorts(p[1]) };
         int.TryParse(p[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out d.Passes);
         d.Solved = p[3] == "1";
         float.TryParse(p[4], NumberStyles.Float, CultureInfo.InvariantCulture, out d.Ticks);
@@ -154,11 +157,9 @@ internal static class NodeState
     /// <summary>把权威状态写到本机电脑上（只写共享的项）</summary>
     public static void Apply(Computer c, SharedFlags flags, Decoded s)
     {
-        if (flags.Ports && c.portsOpen != null)
-        {
-            for (int i = 0; i < c.portsOpen.Count && i < s.Ports.Length; i++)
-                c.portsOpen[i] = (byte)(s.Ports[i] == '1' ? 1 : 0);
-        }
+        if (flags.Ports)
+            foreach (var port in c.GetPortStateDict())
+                port.Value.Cracked = s.Ports.Contains(port.Key);
         if (flags.Firewall && c.firewall != null && s.Passes >= 0)
         {
             SetPasses(c.firewall, s.Passes);
@@ -176,7 +177,7 @@ internal static class NodeState
 /// 分享破解进度（share 命令）的两端共用逻辑：组装"我在这个节点上已破解了什么"，以及把收到的分享应用到本机。
 /// 共享节点上本来就共享的项不参与分享。服务端主机和客户端都用这一份。
 ///
-/// 载荷：{b64 节点id}:{b64 IP}:{打开的端口号;分隔}:{代理已打掉 0/1}:{防火墙已破 0/1}
+/// 载荷：{b64 节点id}:{b64 IP}:{打开的 b64 端口协议;分隔}:{代理已打掉 0/1}:{防火墙已破 0/1}
 /// </summary>
 internal static class NodeShare
 {
@@ -201,10 +202,7 @@ internal static class NodeShare
 
         SharedNodeConfig.Get().TryGetValue(c.idName, out var shared);
 
-        var ports = new List<int>();
-        if (wantPorts && shared?.Ports != true && c.portsOpen != null && c.ports != null)
-            for (int i = 0; i < c.portsOpen.Count && i < c.ports.Count; i++)
-                if (c.portsOpen[i] != 0) ports.Add(c.ports[i]);
+        var ports = wantPorts && shared?.Ports != true ? NodeState.OpenPorts(c) : new HashSet<string>();
         bool proxyDown = wantProxy && shared?.Proxy != true && c.hasProxy && !c.proxyActive;
         bool fwSolved = wantFw && shared?.Firewall != true && c.firewall?.solved == true;
 
@@ -218,7 +216,7 @@ internal static class NodeShare
         reason = "";
         return string.Join(":",
             NodeProtocol.ToB64(c.idName), NodeProtocol.ToB64(c.ip),
-            string.Join(";", ports), proxyDown ? "1" : "0", fwSolved ? "1" : "0");
+            NodeState.EncodePorts(ports), proxyDown ? "1" : "0", fwSolved ? "1" : "0");
     }
 
     /// <summary>
@@ -236,16 +234,17 @@ internal static class NodeShare
         SharedNodeConfig.Get().TryGetValue(c.idName, out var shared);
 
         var got = new List<string>();
-        var codes = p[4].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)
-            .Select(s => int.TryParse(s, out int v) ? v : -1).Where(v => v >= 0).ToList();
-        if (shared?.Ports != true && codes.Count > 0 && c.ports != null && c.portsOpen != null)
+        if (shared?.Ports != true)
         {
-            foreach (int code in codes)
+            var ports = c.GetPortStateDict();
+            var received = new List<int>();
+            foreach (string protocol in NodeState.DecodePorts(p[4]))
             {
-                int idx = c.ports.IndexOf(code);
-                if (idx >= 0 && idx < c.portsOpen.Count) c.portsOpen[idx] = 1;
+                if (!ports.TryGetValue(protocol, out var port)) continue;
+                port.Cracked = true;
+                received.Add(port.PortNumber);
             }
-            got.Add("端口 " + string.Join(",", codes.Select(c.GetDisplayPortNumberFromCodePort)));
+            if (received.Count > 0) got.Add("端口 " + string.Join(",", received));
         }
         if (shared?.Proxy != true && p[5] == "1" && c.hasProxy)
         {
@@ -263,5 +262,28 @@ internal static class NodeShare
         os.netMap.discoverNode(c);
         os.write($"[分享] {from} 分享了 {c.name} ({c.ip}) 的破解进度：{string.Join("、", got)}");
         return true;
+    }
+}
+
+/// <summary>调试命令 fh 在共享节点上也完成已配置为共享的项目，随后走普通进展同步。</summary>
+[HarmonyPatch(typeof(Programs), nameof(Programs.fastHack))]
+internal static class SharedNodeFastHackPatch
+{
+    private static void Postfix(OS os)
+    {
+        var c = os.connectedComp;
+        if (!OS.DEBUG_COMMANDS || c == null || !SharedNodeConfig.Get().TryGetValue(c.idName, out var flags))
+            return;
+
+        if (flags.Ports)
+            foreach (var port in c.GetPortStateDict().Values)
+                port.Cracked = true;
+        if (flags.Firewall && c.firewall != null)
+            c.firewall.solved = true;
+        if (flags.Proxy && c.hasProxy)
+        {
+            c.proxyOverloadTicks = 0f;
+            c.proxyActive = false;
+        }
     }
 }

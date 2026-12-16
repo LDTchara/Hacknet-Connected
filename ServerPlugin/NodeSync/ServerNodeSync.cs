@@ -8,6 +8,7 @@ using Hacknet;
 using HNC.NodeSync;
 using HNC.Pause;
 using Pathfinder.Command;
+using Pathfinder.Port;
 
 namespace ServerPlugin;
 
@@ -24,6 +25,29 @@ internal static class ServerNodeSync
     private static DateTime _next = DateTime.MinValue;
 
     private const double IntervalSeconds = 0.2;
+    private static readonly Dictionary<(string Node, int Player), int> _scans = new();
+    private static bool _waitForFirewallScans = true;
+
+    private static bool ReserveScan(string id, int pid, int ticket)
+    {
+        var key = (id, pid);
+        if (_scans.TryGetValue(key, out var held)) return held == ticket;
+        if (_waitForFirewallScans && _scans.Keys.Any(k => k.Node == id)) return false;
+        _scans[key] = ticket;
+        return true;
+    }
+
+    private static void ReleaseScan(string id, int pid, int ticket)
+    {
+        var key = (id, pid);
+        if (_scans.TryGetValue(key, out int held) && held == ticket) _scans.Remove(key);
+    }
+
+    private static void HandleHostScan(string id, string kind, int ticket)
+    {
+        if (kind == "A") FirewallScan.Answer(id, ticket, ReserveScan(id, 0, ticket));
+        else ReleaseScan(id, 0, ticket);
+    }
 
     /// <summary>每个客户端当前连着的共享节点（PlayerId → 节点 id；一个玩家同时只连一台）</summary>
     private static readonly Dictionary<int, string> _clientConn = new();
@@ -54,10 +78,19 @@ internal static class ServerNodeSync
             }
             return true;
         }
+        if (msg.StartsWith(NodeProtocol.ScanWait, StringComparison.Ordinal))
+        {
+            _waitForFirewallScans = msg.Substring(NodeProtocol.ScanWait.Length) != "0";
+            return true;
+        }
         if (msg.StartsWith(NodeProtocol.Gone, StringComparison.Ordinal))
         {
             if (int.TryParse(msg.Substring(NodeProtocol.Gone.Length), out int gonePid))
+            {
+                foreach (var scan in _scans.Keys.Where(k => k.Player == gonePid).ToArray())
+                    _scans.Remove(scan);
                 SetClientConnection(gonePid, null);
+            }
             return true;
         }
         if (!msg.StartsWith(NodeProtocol.Report, StringComparison.Ordinal)) return false;
@@ -82,12 +115,23 @@ internal static class ServerNodeSync
 
         switch (p[1])
         {
-            case "P":
-                if (flags.Ports && int.TryParse(p[2], out int code) && c.ports != null)
+            case "A":
+            case "D":
+                if (p.Length == 4 && int.TryParse(p[2], out int ticket) && int.TryParse(p[3], out int pid))
                 {
-                    int idx = c.ports.IndexOf(code);
-                    if (idx >= 0 && idx < c.portsOpen.Count) c.portsOpen[idx] = 1;
+                    if (p[1] == "D") ReleaseScan(id, pid, ticket);
+                    else
+                    {
+                        bool allowed = flags.Firewall && c.firewall != null && !c.firewall.solved &&
+                            ReserveScan(id, pid, ticket);
+                        ServerManager.SendToConsole($"{NodeProtocol.ScanReply}{pid}:{p[0]}:{ticket}:{(allowed ? 1 : 0)}");
+                    }
                 }
+                break;
+
+            case "P":
+                if (flags.Ports && c.GetPortStateDict().TryGetValue(NodeProtocol.FromB64(p[2]), out var port))
+                    port.Cracked = true;
                 break;
 
             case "F":
@@ -99,7 +143,6 @@ internal static class ServerNodeSync
                 if (flags.Firewall && c.firewall != null)
                 {
                     c.firewall.solved = true;
-                    c.firewallAnalysisInProgress = false;
                 }
                 break;
 
@@ -130,6 +173,7 @@ internal static class ServerNodeSync
     public static void Update()
     {
         if (!HncPause.GameRunning() || !ServerManager.IsConnected) return;
+        FirewallScan.Update();
         var now = DateTime.UtcNow;
         if (now < _next) return;
         _next = now.AddSeconds(IntervalSeconds);
@@ -210,7 +254,12 @@ internal static class ServerNodeSync
 
     // ═══════════════════════════════════════════════ share 命令（服务端主机）
 
-    public static void RegisterCommand() => CommandManager.RegisterCommand("share", HandleShare);
+    public static void RegisterCommand()
+    {
+        FirewallScan.Online = () => HncPause.GameRunning() && ServerManager.IsConnected;
+        FirewallScan.Send = HandleHostScan;
+        CommandManager.RegisterCommand("share", HandleShare);
+    }
 
     /// <summary>share &lt;IP|节点id&gt; [玩家名|P编号|all] [ports|proxy|firewall|all]——主机把自己的破解进度分享给客户端</summary>
     private static void HandleShare(OS os, string[] args)
@@ -251,6 +300,8 @@ internal static class ServerNodeSync
         _next = DateTime.MinValue;
         SharedNodeConfig.Invalidate();
         _clientConn.Clear();
+        _scans.Clear();
+        FirewallScan.Reset();
     }
 }
 

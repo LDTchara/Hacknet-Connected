@@ -33,6 +33,7 @@ internal static class LobbyManager
 
     /// <summary>主机选的开局阶段带来的全局 flag（各角色预设 flag 的并集）</summary>
     private static List<string> _startFlags = new();
+    private static Dictionary<string, int> _startRanks = new(StringComparer.Ordinal);
 
     /// <summary>大厅所属的服务器名（玩家数据按服务器分文件）</summary>
     private static string _serverName = "";
@@ -87,6 +88,7 @@ internal static class LobbyManager
             _state.HostRole = "";
             _state.StartPhase = "";
             _startFlags = new List<string>();
+            _startRanks.Clear();
             _state.Roles.Clear();
             _state.HostName = profile.HostAccountName;
             _state.Members.Clear();
@@ -105,6 +107,7 @@ internal static class LobbyManager
             ExtIntegrity.Reset();
             SequencerRelay.Reset();
 
+            NodeRelay.SendFirewallWaitToHost();
             SendToMod($"{LobbyProtocol.Open}{_state.Capacity}:{LobbyProtocol.ToB64(profile.ServerName)}");
             SendToMod(_state.Encode());
             // 已经连上、停在"大厅未开放"界面的客户端收到后会自动重新加入
@@ -319,6 +322,10 @@ internal static class LobbyManager
                 if (_state.Phase != LobbyPhase.Lobby || _state.StartPhase == id) return;
                 _state.StartPhase = id;
                 _startFlags = id.Length > 0 ? flags : new List<string>();
+                string ranks = p.Length > 3 ? LobbyProtocol.FromB64(p[3]) : "";
+                _startRanks = id.Length > 0 && ranks.StartsWith(HNC.Factions.FactionProtocol.All, StringComparison.Ordinal)
+                    ? HNC.Factions.FactionProtocol.DecodeAll(ranks)
+                    : new Dictionary<string, int>(StringComparer.Ordinal);
                 // 开局方式变了：所有人取消准备，确认一下
                 _state.HostReady = false;
                 foreach (var m in _state.Members) m.Ready = false;
@@ -395,6 +402,7 @@ internal static class LobbyManager
                 _state.Phase = LobbyPhase.InGame;
                 _state.StartPhase = "";
                 _startFlags = new List<string>();
+                _startRanks.Clear();
                 Console.WriteLine($"[大厅] 服务端已准备完毕，通知 {_state.Count} 个客户端进入游戏");
                 BroadcastState();
                 foreach (var peer in _peers.Values)
@@ -496,10 +504,11 @@ internal static class LobbyManager
             // 做完再让服务端进游戏；LAUNCH_SERVER 末尾带上阶段 id
             string phase = _state.StartPhase;
             var flags = _startFlags.ToList();
+            var ranks = new Dictionary<string, int>(_startRanks, StringComparer.Ordinal);
             string launch = $"{_launchMsg}:{LobbyProtocol.ToB64(phase)}";
             System.Threading.Tasks.Task.Run(() =>
             {
-                try { StartFresh(phase, flags); }
+                try { StartFresh(phase, flags, ranks); }
                 catch (Exception ex) { Console.WriteLine($"[大厅] 清空全局状态失败: {ex}"); }
                 SendToMod(launch);
             });
@@ -666,7 +675,7 @@ internal static class LobbyManager
     /// 开局阶段：备份并清空这个服务器的存档、全局 flag、阵营值和剧情去重记录、组队、Sequencer 快照，
     /// 全局 flag 设为预设的 flag；通知已加入的客户端丢掉加入时收到的旧状态。在大厅锁外调用。
     /// </summary>
-    private static void StartFresh(string phase, List<string> flags)
+    private static void StartFresh(string phase, List<string> flags, Dictionary<string, int> ranks)
     {
         string server = _serverName;
         string backup = Path.Combine("Storage", "Backups", $"{CleanName(server)}_{DateTime.Now:yyyyMMdd-HHmmss}");
@@ -699,6 +708,7 @@ internal static class LobbyManager
         FlagRelay.Open(server);
         FlagRelay.Seed(flags);
         FactionRelay.Open(server);
+        FactionRelay.Seed(ranks);
         TeamManager.Open(server);
         SequencerRelay.Reset();
         Console.WriteLine($"[大厅] 从阶段 {phase} 重开世界：已备份 {moved} 项到 {backup}，全局 flag 设为 {flags.Count} 个");

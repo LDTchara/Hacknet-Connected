@@ -4,4 +4,5 @@
   <StartingMission>Missions/Ch2/Contract.xml</StartingMission>
   <StartingActions>Actions/Sets/B.xml</StartingActions>
   <Flags>ch1_done</Flags>
+  <FactionRank id="grayline" value="1" />
 </HNCSet>

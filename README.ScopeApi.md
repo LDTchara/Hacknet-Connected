@@ -28,11 +28,11 @@ HNC 的剧情对象（Action、Condition、Goal、任务函数）可以写 `play
 
 和 HNC.Sync 一样，只引用 **`HNC.Sync.Abstractions.dll`**，并且不要打包进你的 mod（引用方法、软依赖写法见 [GUIDE.SyncForModAuthors.md](GUIDE.SyncForModAuthors.md) 第 2 节）。命名空间是 `HNC.Scope`。
 
-单机 / 没装 HNC 时 `HncScope.Runtime` 为 null：
+API DLL 已经能加载，但宿主未设置 `HncScope.Runtime` 时：
 - `Allows(...)` 永远是 true，也就是"都归我"；
 - 登记、门控都是空操作。
 
-所以你的 mod 不用为单机写分支。
+要支持完全没有 HNC DLL 的单机环境，请把接入代码放在可选程序集。见[手把手教程](docs/ModTutorial.md)。
 
 `Runtime` 在 HNC 插件的 `Load()` 里设置。请在你的 `PostLoad()` 或进入游戏之后再调用这些 API；`GateSubclasses` 必须在 PostLoad 之后调用。
 

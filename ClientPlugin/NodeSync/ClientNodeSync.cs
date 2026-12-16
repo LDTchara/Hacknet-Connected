@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using Hacknet;
 using HNC.NodeSync;
+using Pathfinder.Port;
 using HNC.Pause;
 using Pathfinder.Command;
 
@@ -23,7 +24,7 @@ internal static class ClientNodeSync
     /// <summary>上一次写到 / 看到的本机状态（用来判断本机发生了什么变化）</summary>
     private sealed class Track
     {
-        public string Ports = "";
+        public HashSet<string> Ports = new(StringComparer.Ordinal);
         public int Passes = -1;
         public bool Solved;
         public float Ticks;
@@ -48,6 +49,7 @@ internal static class ClientNodeSync
     /// <summary>进入大厅时清空（终端会在加入时让服务端重发状态）</summary>
     public static void Reset()
     {
+        FirewallScan.Reset();
         _tracks.Clear();
         _latest.Clear();
         SharedNodeConfig.Invalidate();
@@ -55,7 +57,11 @@ internal static class ClientNodeSync
     }
 
     /// <summary>掉线后原地重连成功：重新报告连接状态（服务端在断线时清掉过）</summary>
-    public static void ResendConnection() => _reportedConn = Unknown;
+    public static void ResendConnection()
+    {
+        _reportedConn = Unknown;
+        FirewallScan.Reset();
+    }
 
     // ═══════════════════════════════════════════════ 消息（EventReceiver）
 
@@ -69,6 +75,12 @@ internal static class ClientNodeSync
             if (d == null) return true;
             _latest[d.Id] = d;
             if (InGame) ApplyLatest(d.Id);
+        }
+        else if (msg.StartsWith(NodeProtocol.ScanReply, StringComparison.Ordinal))
+        {
+            var p = msg.Substring(NodeProtocol.ScanReply.Length).Split(':');
+            if (p.Length == 3 && int.TryParse(p[1], out int ticket))
+                FirewallScan.Answer(NodeProtocol.FromB64(p[0]), ticket, p[2] == "1");
         }
         else if (msg.StartsWith(NodeProtocol.Shared, StringComparison.Ordinal))
         {
@@ -113,6 +125,7 @@ internal static class ClientNodeSync
             Detect(kv.Key, kv.Value, c, t);
         }
 
+        FirewallScan.Update();
         var now = DateTime.UtcNow;
         if (now >= _nextFlush)
         {
@@ -130,23 +143,15 @@ internal static class ClientNodeSync
     private static void Detect(string id, SharedFlags flags, Computer c, Track t)
     {
         // ── 端口：新打开的上报；本机关掉的恢复（关端口只认服务端） ──
-        if (flags.Ports && c.portsOpen != null && c.ports != null)
+        if (flags.Ports)
         {
-            var sb = t.Ports.ToCharArray();
-            for (int i = 0; i < c.portsOpen.Count && i < sb.Length; i++)
+            foreach (var port in c.GetPortStateDict())
             {
-                bool open = c.portsOpen[i] != 0;
-                if (open && sb[i] == '0')
-                {
-                    Report(id, "P", c.ports[i].ToString(CultureInfo.InvariantCulture));
-                    sb[i] = '1';
-                }
-                else if (!open && sb[i] == '1')
-                {
-                    c.portsOpen[i] = 1;
-                }
+                if (port.Value.Cracked && t.Ports.Add(port.Key))
+                    Report(id, "P", NodeProtocol.ToB64(port.Key));
+                else if (t.Ports.Contains(port.Key))
+                    port.Value.Cracked = true;
             }
-            t.Ports = new string(sb);
         }
 
         // ── 防火墙：分析次数增加 / 破解上报；被重置的恢复 ──
@@ -201,16 +206,17 @@ internal static class ClientNodeSync
         var c = NodeState.Find(os, id);
         if (c == null) return;
 
+        // 网络轮询先于每帧检测。覆盖前先上报本帧刚产生的本机进展。
+        if (_tracks.TryGetValue(id, out var old)) Detect(id, flags, c, old);
         NodeState.Apply(c, flags, d);
-        // 权威状态写进来后，以它为新基线（不会被当成本机变化再报回去）
         var fresh = Snapshot(c);
-        if (_tracks.TryGetValue(id, out var old)) fresh.PendingDelta = old.PendingDelta;
+        if (old != null) fresh.PendingDelta = old.PendingDelta;
         _tracks[id] = fresh;
     }
 
     private static Track Snapshot(Computer c) => new()
     {
-        Ports = NodeState.PortsString(c),
+        Ports = NodeState.OpenPorts(c),
         Passes = c.firewall != null ? NodeState.GetPasses(c.firewall) : -1,
         Solved = c.firewall?.solved == true,
         Ticks = c.proxyOverloadTicks,
@@ -222,7 +228,12 @@ internal static class ClientNodeSync
 
     // ═══════════════════════════════════════════════ share 命令
 
-    public static void RegisterCommand() => CommandManager.RegisterCommand("share", HandleShare);
+    public static void RegisterCommand()
+    {
+        FirewallScan.Online = () => InGame && ClientNetworkManager.IsConnected;
+        FirewallScan.Send = (id, kind, ticket) => Report(id, kind, ticket.ToString(CultureInfo.InvariantCulture));
+        CommandManager.RegisterCommand("share", HandleShare);
+    }
 
     /// <summary>share &lt;IP|节点id&gt; [玩家名|P编号|all] [ports|proxy|firewall|all]（服务端主机 = 0 号 / Server）</summary>
     private static void HandleShare(OS os, string[] args)

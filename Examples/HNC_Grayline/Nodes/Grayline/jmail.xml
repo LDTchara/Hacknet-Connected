@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Computer id="jmail" name="Grayline Mail" security="4" allowsDefaultBootModule="false" type="empty">
+  <mailServer name="Grayline Mail" color="90,200,160" generateJunk="false" />
+</Computer>

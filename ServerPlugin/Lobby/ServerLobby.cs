@@ -373,6 +373,7 @@ internal static class ServerLobby
     public static void SetStartPhase(HNC.Phases.PhaseDef? p)
     {
         var flags = new List<string>();
+        var ranks = new Dictionary<string, int>(StringComparer.Ordinal);
         string folder = ExtensionLoader.ActiveExtensionInfo?.GetFullFolderPath() ?? "";
         if (p != null && folder.Length > 0)
             foreach (var path in p.Sets.Values)
@@ -381,9 +382,13 @@ internal static class ServerLobby
                 if (set == null) continue;
                 foreach (var f in set.Flags)
                     if (!flags.Contains(f)) flags.Add(f);
+                foreach (var rank in set.FactionRanks)
+                    if (!ranks.TryGetValue(rank.Key, out int value) || value < rank.Value)
+                        ranks[rank.Key] = rank.Value;
             }
         ServerManager.SendToConsole(LobbyProtocol.PhasePick + LobbyProtocol.ToB64(p?.Id ?? "") + ":" +
-                                    LobbyProtocol.ToB64(p?.Title ?? "") + ":" + LobbyProtocol.ToB64(string.Join(",", flags)));
+                                    LobbyProtocol.ToB64(p?.Title ?? "") + ":" + LobbyProtocol.ToB64(string.Join(",", flags)) + ":" +
+                                    LobbyProtocol.ToB64(HNC.Factions.FactionProtocol.EncodeAll(ranks)));
     }
 
     /// <summary>主机选主线角色（空 = 不选，沿用 Config.tmp 第一行）</summary>

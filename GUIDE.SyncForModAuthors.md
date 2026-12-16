@@ -2,10 +2,7 @@
 
 [Wiki 首页](docs/README.md) / [扩展与 Mod 作者](docs/Authors.md)
 
-> 状态：API 与核心引擎已写好，单元测试 66 个通过（测试项目不在本仓库）；
-> 联机传输层**已接入 ClientPlugin / ServerPlugin / 终端，编译通过，还没有在游戏里验证**。
-> **HNC 要用 `build.bat normal` 构建**：默认的单 dll 模式把 `HNC.Sync.*` 编进了插件，第三方 mod 绑不到。
-> 凡是"尚未实现"或"未验证"的地方都会明确标出。
+先跟着[计数器教程](docs/ModTutorial.md)接入一个最小 Mod，再按本文查字段、适配器和通道。外部 Mod 使用独立 API DLL 时，两端都部署普通多 DLL 版。
 
 ## 1. 它解决什么问题
 
@@ -16,10 +13,10 @@ Hacknet-Connected 里，服务端是一个完整的游戏实例，是世界状�
 不在它的范围内：存档里本来就有的初始世界（由存档传输负责）、终端历史/Exe 实例/Trace 倒计时这类纯本地状态、
 以及**玩家操作事件**（那是 `ServerClientEventsMod` 的 `PlayerEventAPI`）。
 
-## 2. 引用方式（对单机零影响）
+## 2. 引用方式
 
 只引用 **`HNC.Sync.Abstractions.dll`**（`netstandard2.0`，不依赖游戏、Harmony、Pathfinder）。
-没安装 HNC 时 `HncSync.Runtime` 为 `null`，下面所有 `HncSync.*` 调用都是空操作，`[Sync]` 特性是惰性的，你的 mod 照常单机运行。
+只有 API 程序集已经可解析时，`HncSync.Runtime` 为 `null` 的空操作保证才适用。若 Mod 要在没有任何 HNC DLL 的环境独立加载，请把 HNC 接入代码隔离到可选程序集。
 
 不要引用 `HNC.Sync.Core`——它是宿主（ClientPlugin / ServerPlugin）用的实现，接口可能变。
 
@@ -36,7 +33,7 @@ Hacknet-Connected 里，服务端是一个完整的游戏实例，是世界状�
 所以如果你在**自己的 `Load()`** 里就调用 `HncSync.Register`，可能赶在 Runtime 之前，注册被静默丢弃。两种办法，推荐第一种：
 
 1. **把注册放到 `PostLoad()` 或世界加载之后**（所有插件的 `Load()` 都跑完了，Runtime 一定已就绪）。
-2. **声明软依赖**，让 BepInEx 先加载 HNC。软依赖在 HNC 没装时不会报错（和 Stuxnet 对 XMOD 的做法一样）：
+2. **声明软依赖**，让 BepInEx 先加载 HNC。软依赖只影响插件加载顺序，不负责解析缺失的 API 程序集：
 
 ```csharp
 [BepInDependency("com.ClientPlugin.AP",  BepInDependency.DependencyFlags.SoftDependency)]  // HNC 客户端
@@ -138,7 +135,7 @@ ch.Send(payload, SyncScope.World);
 ## 4. 注册：时机与 key
 
 ```csharp
-HncSync.Register(instance, key = null);   // key 为空时依次尝试 ISyncable.SyncId、已注册适配器的 TryGetKey
+HncSync.Register(instance, key: null);   // key 为空时依次尝试 ISyncable.SyncId、已注册适配器的 TryGetKey
 HncSync.Unregister(instance);
 HncSync.MarkDirty(instance, "Log");       // 立刻检查并推送；member 为 null = 全部成员
 ```

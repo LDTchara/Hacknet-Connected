@@ -82,6 +82,15 @@ internal static class FactionRelay
         if (Program.IsModConnected) _ = Program.SendToModFireForget(all);
     }
 
+    public static void Seed(Dictionary<string, int> ranks)
+    {
+        lock (_lock)
+        {
+            foreach (var rank in ranks) _totals[rank.Key] = rank.Value;
+            if (ranks.Count > 0) Save();
+        }
+    }
+
     private static void Handle(int fromPid, string msg)
     {
         if (!FactionProtocol.TryDecodeAdd(msg, out string id, out int delta, out int newLocal, out string req, out string evt)) return;

@@ -4,4 +4,5 @@
   <StartingMission>Missions/Final/Final.xml</StartingMission>
   <StartingActions>Actions/Sets/E.xml</StartingActions>
   <Flags>ch1_done,heist_done,ch3_done,ch4_done</Flags>
+  <FactionRank id="grayline" value="3" />
 </HNCSet>

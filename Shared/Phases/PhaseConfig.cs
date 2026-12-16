@@ -69,6 +69,7 @@ internal sealed class PhaseSet
     public string? StartingActions;
 
     public readonly List<string> Flags = new();
+    public readonly Dictionary<string, int> FactionRanks = new(StringComparer.Ordinal);
 
     public static PhaseSet? Load(string extFolder, string relativePath)
     {
@@ -90,6 +91,12 @@ internal sealed class PhaseSet
                 StartingActions = NoneToEmpty(PhaseConfig.ChildText(root, "StartingActions"))
             };
             set.Flags.AddRange(PhaseConfig.SplitList(PhaseConfig.ChildText(root, "Flags")));
+            foreach (var rank in root.Elements("FactionRank"))
+            {
+                string id = ((string?)rank.Attribute("id") ?? "").Trim();
+                if (id.Length > 0 && int.TryParse((string?)rank.Attribute("value"), out int value) && value >= 0)
+                    set.FactionRanks[id] = value;
+            }
             return set;
         }
         catch (Exception ex)

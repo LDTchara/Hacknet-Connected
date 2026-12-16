@@ -17,10 +17,10 @@
     <ChangeAlertIcon Target="greyline" Type="irc" />
     <AddConditionalActions Filepath="Actions/Chain1.xml" />
 
-    <!-- 公开的剧情 IRC：每台机器各执行一次，频道里应该只出现一次 -->
-    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="3">人到齐了。委托在你们邮箱里，先看。</AddIRCMessage>
-    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="6">@#P1NAME# 你的工具是 SSH 和 FTP，中继站 R2 已经标在你地图上了。</AddIRCMessage>
-    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="8">@#P2NAME# 你拿的是 SMTP 和 Web，调度邮件服务器归你。</AddIRCMessage>
-    <AddIRCMessage Author="Moth" TargetComp="greyline" Delay="11">提醒一下：#P2NAME# 的机器在 #P2_IP#，#P1NAME# 的在 #P1_IP#。别互相打。</AddIRCMessage>
+    <!-- 由 p1 发布开场公告，频道日志同步给另一端 -->
+    <AddIRCMessage players="p1" Author="Ledger" TargetComp="greyline" Delay="3">人到齐了。委托在你们邮箱里，先看。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Moth" TargetComp="greyline" Delay="6">@#P1NAME# 你的工具是 SSH 和 FTP，中继站 R2 已经标在你地图上了。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Moth" TargetComp="greyline" Delay="8">@#P2NAME# 你拿的是 SMTP 和 Web，调度邮件服务器归你。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Moth" TargetComp="greyline" Delay="11">提醒一下：#P2NAME# 的机器在 #P2_IP#，#P1NAME# 的在 #P1_IP#。别互相打。</AddIRCMessage>
   </Instantly>
 </ConditionalActions>

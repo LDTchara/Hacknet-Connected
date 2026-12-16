@@ -73,7 +73,7 @@ internal static class FactionProtocol
         var d = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var item in msg.Substring(All.Length).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
         {
-            int eq = item.IndexOf('=');
+            int eq = item.LastIndexOf('=');
             if (eq <= 0 || !P(item.Substring(eq + 1), out int v)) continue;
             string id = FromB64(item.Substring(0, eq));
             if (id.Length > 0) d[id] = v;

@@ -10,6 +10,8 @@
   - [IRC / DHS 聊天](../README.IrcChat.md)
   - [玩家邮件](../README.PlayerMail.md)
 - [扩展与 Mod 作者](Authors.md)
+  - [扩展作者教程](ExtensionTutorial.md)
+  - [Mod 开发教程](ModTutorial.md)
   - [Scope 与支线身份](../README.ScopeSystem.md)
   - [阶段预设](../README.Phases.md)
   - [Sequencer](../README.Sequencer.md)

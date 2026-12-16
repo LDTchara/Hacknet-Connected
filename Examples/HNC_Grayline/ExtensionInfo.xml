@@ -7,7 +7,7 @@
   <AllowSaves>true</AllowSaves>
 
   <!-- 两个玩家节点都可见：自己的是"我的电脑"，对方的是普通节点 -->
-  <StartingVisibleNodes>greyline,playerCompP1,playerCompP2</StartingVisibleNodes>
+  <StartingVisibleNodes>jmail,greyline,playerCompP1,playerCompP2</StartingVisibleNodes>
   <StartingMission>Missions/Ch1/Intro.xml</StartingMission>
   <StartingActions>Actions/Start.xml</StartingActions>
 

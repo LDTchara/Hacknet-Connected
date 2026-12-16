@@ -16,6 +16,16 @@ namespace HacknetServerTerminal;
 internal static class NodeRelay
 {
     private const int HostId = 0;
+    public static bool WaitForFirewallScans { get; private set; } = true;
+
+    public static void SetFirewallWait(bool enabled)
+    {
+        WaitForFirewallScans = enabled;
+        SendFirewallWaitToHost();
+    }
+
+    public static void SendFirewallWaitToHost() =>
+        _ = Program.SendToModFireForget(NodeProtocol.ScanWait + (WaitForFirewallScans ? "1" : "0"));
 
     /// <summary>LiteNetLib 线程：客户端发来的 NODE_* 消息</summary>
     public static void OnClientMessage(NetPeer peer, string msg)
@@ -51,6 +61,13 @@ internal static class NodeRelay
         {
             foreach (var c in NetworkManager.GetAllClients())
                 if (c.Joined && c.Peer != null) NetworkManager.SendTo(c.Peer, msg);
+        }
+        else if (msg.StartsWith(NodeProtocol.ScanReply, StringComparison.Ordinal))
+        {
+            var p = msg.Substring(NodeProtocol.ScanReply.Length).Split(new[] { ':' }, 2);
+            if (p.Length != 2 || !int.TryParse(p[0], out int pid)) return;
+            var client = NetworkManager.GetAllClients().FirstOrDefault(c => c.Joined && c.PlayerId == pid);
+            if (client?.Peer != null) NetworkManager.SendTo(client.Peer, NodeProtocol.ScanReply + p[1]);
         }
         else if (msg.StartsWith(NodeProtocol.Share, StringComparison.Ordinal))
         {

@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 灰线的信用评级。rank 所有玩家共用；阈值动作在每个人那里各触发一次，带 players 的只给对应角色。 -->
 <CustomFaction name="灰线" id="grayline" playerVal="0">
-  <Action ValueRequired="1">
-    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="1">灰线信用评级：1。合约板对你们开放了。</AddIRCMessage>
-  </Action>
-
   <!-- 评级 2：两人各得一个新工具，为第三章的 5 个端口做准备 -->
   <Action ValueRequired="2" players="p1">
     <AddAsset FileName="SQL_MemCorrupt.exe" FileContents="#SQL_CRACK#" TargetComp="playerCompP1" TargetFolderpath="bin" />

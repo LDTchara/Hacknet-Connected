@@ -2,8 +2,9 @@
 <!-- 等第一章结束。ch1_done 是全局 flag：谁完成都会同步到两边，两边各自进入第二章。 -->
 <ConditionalActions>
   <HasFlags requiredFlags="ch1_done">
-    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="2">TM-0917，对上了。收货方叫 Kestrel Holdings。</AddIRCMessage>
-    <AddIRCMessage Author="Ledger" TargetComp="greyline" Delay="5">合约板开了，有一份双人的活。看邮件。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Ledger" TargetComp="greyline" Delay="2">TM-0917，对上了。收货方叫 Kestrel Holdings。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Ledger" TargetComp="greyline" Delay="5">合约板开了，有一份双人的活。看邮件。</AddIRCMessage>
+    <AddIRCMessage players="p1" Author="Ledger" TargetComp="greyline" Delay="1">灰线信用评级：1。合约板对你们开放了。</AddIRCMessage>
     <ShowNode Target="greyDHS" />
     <ShowNode Target="tmArchive" />
     <AddMissionToHubServer MissionFilepath="Missions/Ch2/Heist.xml" TargetComp="greyDHS" />

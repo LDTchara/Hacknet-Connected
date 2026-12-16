@@ -358,7 +358,8 @@ internal class Program
                 if (msg == "OK") continue;
 
                 // ── 共享节点的权威状态：广播给客户端（代理过载时每 0.2 秒一条，不打印）；主机的 share ──
-                if (msg.StartsWith(HNC.NodeSync.NodeProtocol.State) || msg.StartsWith(HNC.NodeSync.NodeProtocol.Share))
+                if (msg.StartsWith(HNC.NodeSync.NodeProtocol.State) || msg.StartsWith(HNC.NodeSync.NodeProtocol.Share) ||
+                    msg.StartsWith(HNC.NodeSync.NodeProtocol.ScanReply))
                 {
                     try { NodeRelay.OnModMessage(msg); }
                     catch (Exception nodeEx) { Console.WriteLine($"[Pipe] 节点状态转发失败（非致命）: {nodeEx.Message}"); }
