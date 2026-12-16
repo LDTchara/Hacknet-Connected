@@ -54,4 +54,4 @@ HNC 仅支持可信局域网内的联机。请自行判断联机对象、扩展�
 
 本项目自有且有权许可的代码采用 [PolyForm Noncommercial License 1.0.0](LICENSE)。商业使用请事先取得相关权利人的授权。另有许可的上游代码及第三方组件继续适用各自的条款。
 
-欢迎通过 [GitHub Issues](https://github.com/LTDchara/Hacknet-Connected/issues) 报告 Bug、建议安全修复或提出改进意见。如发现可能影响其他玩家或主机安全的漏洞，请先私下联系维护者。也可以通过 Issue 询问私下报告渠道。
+欢迎通过 [GitHub Issues](https://github.com/LDTchara/Hacknet-Connected/issues) 报告 Bug、建议安全修复或提出改进意见。如发现可能影响其他玩家或主机安全的漏洞，请先私下联系维护者。也可以通过 Issue 询问私下报告渠道。
